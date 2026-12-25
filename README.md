@@ -34,7 +34,7 @@ The order from the customer's side, and the same order on the dashboards. These 
 |---|---|
 | <img src="docs/images/order.gif" alt="Picking a dish, ordering and following the delivery" width="260"> | <img src="docs/images/dashboards.gif" alt="A new order is accepted and the admin totals go up" width="620"> |
 
-[Watch the 50-second walkthrough](docs/walkthrough.mp4)
+[Watch the walkthrough, 70 seconds with sound](docs/walkthrough.mp4)
 
 ## Built with
 
