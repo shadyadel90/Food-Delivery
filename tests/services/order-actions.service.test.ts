@@ -9,9 +9,14 @@ const getOrderByIdAndCustomerId = mockFn();
 const findByIdAndRestaurantId = mockFn();
 const markCanceledById = mockFn();
 const updateStatusById = mockFn();
+const insertOrder = mockFn();
+const insertOrderItems = mockFn();
 const insertTrackingOrder = mockFn();
 const runInTransaction = mockFn(async (work: (manager: unknown) => Promise<unknown>) => work({}));
 const cancelPendingPayments = mockFn();
+const insertPayment = mockFn();
+const clearCartLines = mockFn();
+const handle = mockFn();
 
 mock.module('../../src/repositories/order.repository.ts', {
   namedExports: {
@@ -21,6 +26,8 @@ mock.module('../../src/repositories/order.repository.ts', {
       markCanceledById,
       updateStatusById,
       insertTrackingOrder,
+      insertOrder,
+      insertOrderItems,
       runInTransaction,
     },
   },
@@ -29,7 +36,7 @@ mock.module('../../src/repositories/order.repository.ts', {
 mock.module('../../src/services/cart.service.ts', {
   namedExports: {
     cartService: {
-      clearCartLines: mockFn(),
+      clearCartLines,
     },
   },
 });
@@ -37,7 +44,7 @@ mock.module('../../src/services/cart.service.ts', {
 mock.module('../../src/services/transaction.service.ts', {
   namedExports: {
     transactionService: {
-      insertPayment: mockFn(),
+      insertPayment,
       cancelPendingPayments,
     },
   },
@@ -45,7 +52,7 @@ mock.module('../../src/services/transaction.service.ts', {
 
 mock.module('../../src/handlers/place-order/index.ts', {
   namedExports: {
-    buildPlaceOrderChain: mockFn(),
+    buildPlaceOrderChain: () => ({ handle }),
   },
 });
 
@@ -80,6 +87,10 @@ describe('OrderService cancel and status', () => {
     markCanceledById.mock.resetCalls();
     updateStatusById.mock.resetCalls();
     insertTrackingOrder.mock.resetCalls();
+    insertOrder.mock.resetCalls();
+    insertPayment.mock.resetCalls();
+    markCanceledById.mock.mockImplementation(async () => true);
+    updateStatusById.mock.mockImplementation(async () => true);
     cancelPendingPayments.mock.resetCalls();
     runInTransaction.mock.resetCalls();
     runInTransaction.mock.mockImplementation(async (work: (manager: unknown) => Promise<unknown>) =>
@@ -94,6 +105,7 @@ describe('OrderService cancel and status', () => {
 
     assert.equal(result.status, OrderStatus.CANCELED);
     assert.equal(markCanceledById.mock.calls[0].arguments[0], 5);
+    assert.equal(markCanceledById.mock.calls[0].arguments[1], OrderStatus.PENDING);
     assert.equal(cancelPendingPayments.mock.calls.length, 1);
     assert.equal(insertTrackingOrder.mock.calls.length, 1);
   });
@@ -139,7 +151,8 @@ describe('OrderService cancel and status', () => {
 
     assert.equal(result.status, OrderStatus.PREPARING);
     assert.deepEqual(updateStatusById.mock.calls[0].arguments[0], 5);
-    assert.deepEqual(updateStatusById.mock.calls[0].arguments[1], {
+    assert.deepEqual(updateStatusById.mock.calls[0].arguments[1], OrderStatus.CONFIRMED);
+    assert.deepEqual(updateStatusById.mock.calls[0].arguments[2], {
       status: OrderStatus.PREPARING,
       confirmedAt: undefined,
     });
@@ -152,5 +165,70 @@ describe('OrderService cancel and status', () => {
       () => service.updateRestaurantOrderStatus(7, 5, OrderStatus.DELIVERED),
       assertAppError(409, ORDER_ERRORS.INVALID_STATUS_TRANSITION),
     );
+  });
+
+  it('leaves the order alone when the restaurant confirms it before the cancel lands', async () => {
+    getOrderByIdAndCustomerId.mock.mockImplementation(async () => order());
+    markCanceledById.mock.mockImplementation(async () => false);
+
+    await assert.rejects(
+      () => service.cancelByCustomer(4, 5),
+      assertAppError(409, ORDER_ERRORS.NOT_CANCELABLE),
+    );
+    assert.equal(insertTrackingOrder.mock.calls.length, 0);
+    assert.equal(cancelPendingPayments.mock.calls.length, 0);
+  });
+
+  it('does not confirm an order the customer has just canceled', async () => {
+    findByIdAndRestaurantId.mock.mockImplementation(async () => order());
+    updateStatusById.mock.mockImplementation(async () => false);
+
+    await assert.rejects(
+      () => service.updateRestaurantOrderStatus(7, 5, OrderStatus.CONFIRMED),
+      assertAppError(409, ORDER_ERRORS.INVALID_STATUS_TRANSITION),
+    );
+    assert.equal(insertTrackingOrder.mock.calls.length, 0);
+  });
+});
+
+describe('OrderService placeOrder', () => {
+  const input = { addressId: 3, paymentMethodId: 1 };
+
+  beforeEach(() => {
+    clearCartLines.mock.resetCalls();
+    insertOrder.mock.resetCalls();
+    insertPayment.mock.resetCalls();
+    insertOrder.mock.mockImplementation(async () => order());
+    handle.mock.mockImplementation(async () => ({
+      customerId: 4,
+      input,
+      restaurantId: 7,
+      address: { addressId: 3 },
+      cart: { cartId: 1, cartItems: [{ cartItemId: 1 }, { cartItemId: 2 }] },
+      orderItems: [],
+      serviceFees: '0.00',
+      totalAmount: '20.00',
+    }));
+  });
+
+  it('places the order once the cart lines are claimed', async () => {
+    clearCartLines.mock.mockImplementation(async () => 2);
+
+    const result = await service.placeOrder(4, input);
+
+    assert.equal(result.order.orderId, 5);
+    assert.equal(insertOrder.mock.calls.length, 1);
+    assert.equal(insertPayment.mock.calls.length, 1);
+  });
+
+  it('writes no second order when the cart was already ordered', async () => {
+    clearCartLines.mock.mockImplementation(async () => 0);
+
+    await assert.rejects(
+      () => service.placeOrder(4, input),
+      assertAppError(409, ORDER_ERRORS.CART_CHANGED),
+    );
+    assert.equal(insertOrder.mock.calls.length, 0);
+    assert.equal(insertPayment.mock.calls.length, 0);
   });
 });

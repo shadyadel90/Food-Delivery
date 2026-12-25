@@ -65,13 +65,14 @@ sequenceDiagram
 
                         Note over Orders,DB: Write-Only Database Transaction
                         Orders->>DB: BEGIN TRANSACTION (runInTransaction)
+                        Orders->>Cart: clearCartLines(cartId, manager)
+                        Cart->>DB: delete cart items
+                        Note over Orders,Cart: Fewer or more lines than priced: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)
                         DB-->>Orders: order (orderId)
                         Orders->>DB: insertOrderItems(orderId, orderItems)
                         Orders->>DB: insertTrackingOrder(orderId, PENDING)
                         Orders->>DB: insertPaymentTransaction(customerId, amount, idempotencyKey, PENDING)
-                        Orders->>Cart: clearCartLines(cartId, manager)
-                        Cart->>DB: delete cart items
                         Orders->>DB: COMMIT TRANSACTION
                         DB-->>Orders: Transaction committed
 
