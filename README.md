@@ -1,16 +1,54 @@
-# Food Delivery API
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/readme/open-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/readme/open-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/open-wide-dark.svg">
+  <img src="docs/readme/open-wide-light.svg" width="100%" alt="Three taps land on Place order at the same moment. Two come back with 409, and one becomes a pizza on a plate. The words say: Three taps. One order.">
+</picture>
 
-A REST API for ordering food, from opening a restaurant's menu to tracking the order. Built as a team project in Node.js and TypeScript.
+<h1 align="center">Food Delivery API</h1>
 
-![Home, dish and cart screens](docs/images/hero.webp)
+<p align="center">
+  The part of a food app you never see:<br>the cart, the order, the rider on the way, and the numbers at the end of the day.
+</p>
 
-## What it does
+<p align="center">
+  <a href="docs/full-tour.mp4"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/film-dark.svg"><img src="docs/readme/film-light.svg" height="56" alt="Watch the tour, two and a half minutes with sound"></picture></a>
+  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/try-dark.svg"><img src="docs/readme/try-light.svg" height="56" alt="Run it"></picture></a>
+</p>
 
-74 endpoints under `/api/v1`, for three kinds of people:
+<p align="center">
+  <sub>A team project in Node.js and TypeScript. 74 endpoints for customers, restaurants and admins.</sub>
+</p>
 
-- **Customers:** accounts, saved addresses, cart, orders, tracking and ratings
-- **Restaurant owners:** their restaurants and menus
-- **Admins:** sign-in, a dashboard and CSV reports
+<br>
+
+### Dinner, from the sofa.
+
+<p align="center">
+  <img src="docs/images/order.gif" width="300" alt="Picking a dish, ordering and following the delivery">
+</p>
+
+<br>
+
+### The same dinner, from the kitchen and the office.
+
+<img src="docs/images/dashboards.gif" width="100%" alt="A new order is accepted and the admin totals go up">
+
+<sub>These screens are a design preview made on top of the API, not a built app. The dashboard figures match the fields that `/dashboard` returns. All names and numbers are sample data.</sub>
+
+## Your turn
+
+**You're hungry and the wifi is slow. You tap "Place order" three times at once. How many dinners arrive?**
+
+<details>
+<summary>Say it out loud, then open this</summary>
+<br>
+
+**One.** This is a real run of the API: two taps get `409`, one gets `201`.<br><br>
+
+<img src="docs/images/one-order.gif" width="100%" alt="Terminal recording: two requests get 409, one gets 201">
+
+</details>
 
 ## My part
 
@@ -21,26 +59,6 @@ I worked on the customer and admin side:
 - Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests
 - Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code
 - Admin sign-in, dashboard and CSV reports
-
-## See it work
-
-One real run of the API: three taps at the same moment, one order.
-
-![Terminal recording: two requests get 409, one gets 201](docs/images/one-order.gif)
-
-The order from the customer's side, and the same order on the dashboards. These screens are a design preview.
-
-| Customer | Restaurant and admin |
-|---|---|
-| <img src="docs/images/order.gif" alt="Picking a dish, ordering and following the delivery" width="260"> | <img src="docs/images/dashboards.gif" alt="A new order is accepted and the admin totals go up" width="620"> |
-
-[Watch the full tour, two and a half minutes with sound](docs/full-tour.mp4)
-
-## Built with
-
-Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
-
-PostGIS is required because `restaurant.geoLocation` is a `geography` column. Environment variables are checked with zod, and the app stops at startup if one is missing.
 
 ## Quick start
 
@@ -58,7 +76,27 @@ The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for l
 - Online payment
 - Sending sign-in codes by SMS
 
-## Design
+## Look inside
+
+<details>
+<summary><b>What it does, and what it is built with</b></summary>
+<br>
+
+74 endpoints under `/api/v1`, for three kinds of people:
+
+- **Customers:** accounts, saved addresses, cart, orders, tracking and ratings
+- **Restaurant owners:** their restaurants and menus
+- **Admins:** sign-in, a dashboard and CSV reports
+
+**Built with.** Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
+
+PostGIS is required because `restaurant.geoLocation` is a `geography` column. Environment variables are checked with zod, and the app stops at startup if one is missing.
+
+</details>
+
+<details>
+<summary><b>Every screen of the design</b></summary>
+<br>
 
 The project is a backend. The phone screens and dashboards are a design preview made on top of it, not a built app. The dashboard figures match the fields that `/dashboard` returns, and all names and numbers are sample data.
 
@@ -68,7 +106,11 @@ The project is a backend. The phone screens and dashboards are a design preview 
 
 How we work: open an issue, branch from `main`, open a pull request. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Project structure
+</details>
+
+<details>
+<summary><b>Project structure</b></summary>
+<br>
 
 ```
 src/
@@ -96,7 +138,11 @@ src/
   types/              Module types and interfaces (not in repositories or services)
 ```
 
-## Setup
+</details>
+
+<details>
+<summary><b>Setup, step by step</b></summary>
+<br>
 
 Copy env, set `SEED_PASSWORD` in `.env`, then start the stack in Docker:
 
@@ -114,7 +160,11 @@ Published on the host:
 
 The API container talks to Postgres on the Compose network (`postgres:5432`). Your laptop is not on that network; use the published host port instead.
 
-## Database schema and seed
+</details>
+
+<details>
+<summary><b>Database schema and seed</b></summary>
+<br>
 
 After Postgres is healthy, apply migrations and seed from the **API container** (Compose already sets `DATABASE_HOST=postgres` and `DATABASE_PORT=5432`):
 
@@ -151,7 +201,11 @@ Seed is idempotent. It creates:
 | Smash Burger | burgers, sides, drinks |
 | Napoli Pizza | pizzas, sides, drinks |
 
-## Browse the database (no terminal)
+</details>
+
+<details>
+<summary><b>Browse the database, no terminal</b></summary>
+<br>
 
 Connect any GUI (SQLTools, DBeaver, pgAdmin, TablePlus) to the **published** port:
 
@@ -166,7 +220,11 @@ Connect any GUI (SQLTools, DBeaver, pgAdmin, TablePlus) to the **published** por
 
 Do not use hostname `postgres` from your machine; that name only resolves inside Docker.
 
-## Run the API on the host
+</details>
+
+<details>
+<summary><b>Run the API on the host</b></summary>
+<br>
 
 Postgres still needs to be running (Docker is fine):
 
@@ -184,7 +242,11 @@ Health checks:
 
 The process **exits on startup** if `.env` is missing or invalid. Customer routes authenticate with a Bearer access token.
 
-## Use cases
+</details>
+
+<details>
+<summary><b>Use cases, with diagrams</b></summary>
+<br>
 
 Guest cart, order, checkout quote, and restaurant order history flows. Diagrams are Mermaid and render on GitHub.
 
@@ -216,4 +278,4 @@ Guest cart, order, checkout quote, and restaurant order history flows. Diagrams 
 - [Restaurant order history](src/docs/use-cases/order/restaurant-history/restaurant-order-history-flowchart.md) · [sequence](src/docs/use-cases/order/restaurant-history/restaurant-order-history-sequence-diagram.md) — `GET /restaurants/:restaurantId/orders`
 - [Customer order history](src/docs/use-cases/order/customer-history/customer-order-history-flowchart.md) · [sequence](src/docs/use-cases/order/customer-history/customer-order-history-sequence-diagram.md) — `GET /customers/orders` (`Authorization: Bearer`)
 
-
+</details>
