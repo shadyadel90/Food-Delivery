@@ -22,6 +22,20 @@ I worked on the customer and admin side:
 - Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code
 - Admin sign-in, dashboard and CSV reports
 
+## See it work
+
+One real run of the API: three taps at the same moment, one order.
+
+![Terminal recording: two requests get 409, one gets 201](docs/images/one-order.gif)
+
+The order from the customer's side, and the same order on the dashboards. These screens are a design preview.
+
+| Customer | Restaurant and admin |
+|---|---|
+| <img src="docs/images/order.gif" alt="Picking a dish, ordering and following the delivery" width="260"> | <img src="docs/images/dashboards.gif" alt="A new order is accepted and the admin totals go up" width="620"> |
+
+[Watch the 50-second walkthrough](docs/walkthrough.mp4)
+
 ## Built with
 
 Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
@@ -46,9 +60,11 @@ The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for l
 
 ## Design
 
-The iPhone and Android screens are a design draft made on top of the API, not a built app. All names and prices are sample data.
+The project is a backend. The phone screens and dashboards are a design preview made on top of it, not a built app. The dashboard figures match the fields that `/dashboard` returns, and all names and numbers are sample data.
 
-![Ten design draft screens for iPhone and Android](docs/images/screens.webp)
+![Admin and restaurant dashboards, on desktop and phone](docs/images/dashboards.webp)
+
+![Ten customer screens for iPhone and Android](docs/images/screens.webp)
 
 How we work: open an issue, branch from `main`, open a pull request. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
