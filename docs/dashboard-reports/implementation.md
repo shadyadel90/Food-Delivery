@@ -36,11 +36,11 @@ No new payment schema. “Transactions” are **orders in a UTC period**.
 
 - Allowed when `user.userType.name === admin` and JWT role is `admin` or `super_admin`.
 - Access middleware: `requireAdminAuth` → verify Bearer access JWT → `adminAuthService.getAdminByUserId`.
-- Seeded user: `+970599000000` / `password` (`admin@food.local`, role `admin`).
+- Seeded user: `+970599000000` / `SEED_PASSWORD` (`admin@food.local`, role `admin`).
 
 ### Restaurant admin
 
-- Existing `POST /api/v1/restaurants/login` (seed owners e.g. `+970599000010` Smash, `+970599000020` Napoli / `password`).
+- Existing `POST /api/v1/restaurants/login` (seed owners e.g. `+970599000010` Smash, `+970599000020` Napoli / `SEED_PASSWORD`).
 - Dashboard restaurant routes: `requireRestaurantAdminAuth` then service ownership check (`restaurant.userId === userId` → else `403`; missing restaurant → `404` from restaurant service).
 
 ## HTTP surface

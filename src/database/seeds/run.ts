@@ -11,7 +11,7 @@ async function run(): Promise<void> {
 run()
   .catch((error: unknown) => {
     const message = error instanceof Error ? error.stack ?? error.message : String(error);
-    logger.error('Seed failed:', message);
+    logger.error(`Seed failed: ${message}`);
     process.exitCode = 1;
   })
   .finally(async () => {

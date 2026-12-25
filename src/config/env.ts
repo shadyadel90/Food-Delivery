@@ -23,6 +23,8 @@ const envSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
 
   CORS_ORIGIN: z.string().default('*'),
+
+  SEED_PASSWORD: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -60,4 +62,5 @@ export const env = {
     refreshExpiresIn: value.JWT_REFRESH_EXPIRES_IN,
   },
   corsOrigin: value.CORS_ORIGIN,
+  seedPassword: value.SEED_PASSWORD,
 } as const;
