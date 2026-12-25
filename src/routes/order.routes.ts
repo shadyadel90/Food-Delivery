@@ -83,7 +83,7 @@ registry.registerPath({
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     409: {
-      description: 'Items from different restaurants or unavailable items',
+      description: 'Cart changed or was already ordered',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
   },

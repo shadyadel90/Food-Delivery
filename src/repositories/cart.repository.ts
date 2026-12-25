@@ -113,10 +113,13 @@ export class CartRepository {
     return { cart, items };
   }
 
-  async clearCart(cartId: number, manager?: EntityManager): Promise<void> {
+  /** Returns how many lines this call deleted, so a checkout can tell it lost a race. */
+  async clearCart(cartId: number, manager?: EntityManager): Promise<number> {
     const cartItems = manager ? manager.getRepository(CartItem) : this.cartItems;
 
-    await cartItems.delete({ cartId });
+    const result = await cartItems.delete({ cartId });
+
+    return result.affected ?? 0;
   }
 
   private toCheckoutItems(cartItems: CartItem[]): CheckoutCartItem[] {

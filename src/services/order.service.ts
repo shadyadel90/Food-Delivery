@@ -3,7 +3,7 @@ import type { EntityManager } from 'typeorm';
 import { OrderAddressSnapshotDto, PlaceOrderDto } from '../dtos';
 import { OrderStatus, PaymentStatus, TransactionStatus } from '../enums';
 import { AppError, CART_ERRORS, ORDER_ERRORS } from '../errors';
-import { Address, Order } from '../models';
+import { Address, Cart, Order } from '../models';
 import { buildPlaceOrderChain } from '../handlers/place-order';
 import { orderRepository } from '../repositories/order.repository';
 import { CartItemResponse } from '../types/cart';
@@ -120,7 +120,17 @@ export class OrderService {
       status === OrderStatus.CONFIRMED && !order.confirmedAt ? new Date() : undefined;
 
     return orderRepository.runInTransaction(async (manager) => {
-      await orderRepository.updateStatusById(order.orderId, { status, confirmedAt }, manager);
+      const moved = await orderRepository.updateStatusById(
+        order.orderId,
+        order.status,
+        { status, confirmedAt },
+        manager,
+      );
+
+      if (!moved) {
+        throw AppError.conflict(ORDER_ERRORS.INVALID_STATUS_TRANSITION);
+      }
+
       await orderRepository.insertTrackingOrder(order.orderId, status, new Date(), manager);
 
       order.status = status;
@@ -197,11 +207,17 @@ export class OrderService {
     };
 
     await orderRepository.runInTransaction(async (manager) => {
-      await orderRepository.markCanceledById(
+      const canceled = await orderRepository.markCanceledById(
         order.orderId,
+        order.status,
         { cancelledAt, cancellationInfo },
         manager,
       );
+
+      if (!canceled) {
+        throw AppError.conflict(ORDER_ERRORS.NOT_CANCELABLE);
+      }
+
       await this.recordCancellationTracking(order.orderId, cancelledAt, manager);
       await transactionService.cancelPendingPayments(order.orderId, manager);
     });
@@ -251,6 +267,8 @@ export class OrderService {
     manager: EntityManager,
     input: PlaceOrderPersistInput,
   ): Promise<Order> {
+    await this.claimCartLines(input.cart, manager);
+
     const placedAt = new Date();
     const order = await orderRepository.insertOrder(
       {
@@ -286,9 +304,20 @@ export class OrderService {
       },
       manager,
     );
-    await cartService.clearCartLines(input.cart.cartId, manager);
 
     return order;
+  }
+
+  /**
+   * Empties the cart before anything is written. Two checkouts of the same cart queue on
+   * its rows: the second finds fewer lines than it priced, and its transaction rolls back.
+   */
+  private async claimCartLines(cart: Cart, manager: EntityManager): Promise<void> {
+    const claimed = await cartService.clearCartLines(cart.cartId, manager);
+
+    if (claimed !== cart.cartItems.length) {
+      throw AppError.conflict(ORDER_ERRORS.CART_CHANGED);
+    }
   }
 }
 

@@ -141,30 +141,38 @@ export class OrderRepository {
       .getOne();
   }
 
+  /** Writes only while the order is still in `from`. False means another request moved it first. */
   async updateStatusById(
     orderId: number,
+    from: OrderStatus,
     data: { status: OrderStatus; confirmedAt?: Date },
     manager: EntityManager,
-  ): Promise<void> {
-    await manager.getRepository(Order).update(
-      { orderId },
+  ): Promise<boolean> {
+    const result = await manager.getRepository(Order).update(
+      { orderId, status: from },
       {
         status: data.status,
         ...(data.confirmedAt ? { confirmedAt: data.confirmedAt } : {}),
       },
     );
+
+    return result.affected === 1;
   }
 
+  /** Writes only while the order is still in `from`. False means another request moved it first. */
   async markCanceledById(
     orderId: number,
+    from: OrderStatus,
     data: { cancelledAt: Date; cancellationInfo: Record<string, unknown> },
     manager: EntityManager,
-  ): Promise<void> {
-    await manager.getRepository(Order).update({ orderId }, {
+  ): Promise<boolean> {
+    const result = await manager.getRepository(Order).update({ orderId, status: from }, {
       status: OrderStatus.CANCELED,
       cancelledAt: data.cancelledAt,
       cancellationInfo: data.cancellationInfo,
     } as QueryDeepPartialEntity<Order>);
+
+    return result.affected === 1;
   }
 
   async getOrdersByCustomerId(input: FindCustomerOrdersInput): Promise<FindCustomerOrdersResult> {

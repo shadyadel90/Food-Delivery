@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { AppError, CART_ERRORS } from '../errors';
 import { Cart, CartItem, MenuItem } from '../models';
 import { cartRepository } from '../repositories/cart.repository';
+import { toMoney } from '../shared/money';
 import { CartItemResponse, CheckoutCartItem } from '../types/cart';
 
 export class CartService {
@@ -74,8 +75,8 @@ export class CartService {
     return cartRepository.getCartWithItemsByCustomerId(customerId, manager);
   }
 
-  async clearCartLines(cartId: number, manager: EntityManager): Promise<void> {
-    await cartRepository.clearCart(cartId, manager);
+  async clearCartLines(cartId: number, manager: EntityManager): Promise<number> {
+    return cartRepository.clearCart(cartId, manager);
   }
 
   private async getCartView(cart: Cart): Promise<{ cart: Cart; items: CartItemResponse[] }> {
@@ -149,6 +150,10 @@ export class CartService {
 
     if (existingCartItem) {
       existingCartItem.quantity += quantity;
+      existingCartItem.totalPrice = this.lineTotal(
+        existingCartItem.price,
+        existingCartItem.quantity,
+      );
       return cartRepository.saveItem(existingCartItem);
     }
 
@@ -157,7 +162,13 @@ export class CartService {
       restaurantId: targetItem.restaurantId,
       itemId: targetItem.itemId,
       quantity,
+      price: targetItem.price,
+      totalPrice: this.lineTotal(targetItem.price, quantity),
     });
+  }
+
+  private lineTotal(price: string, quantity: number): string {
+    return toMoney(Number(price) * quantity);
   }
 
   private async updateCartItemQuantity(
