@@ -95,7 +95,7 @@ Base prefix: `/api/v1` (app router).
 }
 ```
 
-`transactionAmount` is a fixed 2-decimal string from SQL `SUM(total_amount)`.
+`transactionAmount` is a fixed 2-decimal string from SQL `SUM(total_amount)`. Cancelled orders are left out of both `transactionCount` and `transactionAmount`. The CSV reports still list them, with their status.
 
 ## Period windows (UTC)
 

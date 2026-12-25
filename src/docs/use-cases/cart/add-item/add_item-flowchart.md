@@ -10,7 +10,7 @@ flowchart TD
     ValidateInput -- Valid --> LoadCart[(Get or create cart by customerId)]
 
     LoadCart --> CheckRestMatch{Cart has items from different restaurant?}
-    CheckRestMatch -- Yes --> ResError[Throw restaurant conflict]
+    CheckRestMatch -- Yes --> ResError[Return 409 Conflict]
     CheckRestMatch -- No --> CheckItemInCart{Item already in cart?}
 
     CheckItemInCart -- Yes --> IncrQty[Increment item quantity]

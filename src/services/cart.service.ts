@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { AppError, CART_ERRORS } from '../errors';
+import { AppError, CART_ERRORS, RESTAURANT_ERRORS } from '../errors';
 import { Cart, CartItem, MenuItem } from '../models';
 import { cartRepository } from '../repositories/cart.repository';
 import { toMoney } from '../shared/money';
@@ -116,7 +116,7 @@ export class CartService {
     const item = await cartRepository.findItemById(itemId);
 
     if (!item) {
-      throw new Error('Item not found');
+      throw AppError.notFound(RESTAURANT_ERRORS.ITEM_NOT_FOUND);
     }
 
     if (!item.isAvailable) {
@@ -132,9 +132,7 @@ export class CartService {
     }
 
     if (existingCartItems[0].restaurantId !== restaurantId) {
-      throw new Error(
-        'Cannot add items from different restaurants. A cart can only contain items from one restaurant at a time.',
-      );
+      throw AppError.conflict(CART_ERRORS.DIFFERENT_RESTAURANT);
     }
   }
 

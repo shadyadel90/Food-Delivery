@@ -97,7 +97,8 @@ export class DashboardRepository {
       .select('COUNT(*)', 'count')
       .addSelect('COALESCE(SUM("order"."total_amount"), 0)', 'amount')
       .where(`${PLACED_AT_SQL} >= :start`, { start: period.start })
-      .andWhere(`${PLACED_AT_SQL} < :end`, { end: period.end });
+      .andWhere(`${PLACED_AT_SQL} < :end`, { end: period.end })
+      .andWhere('order.status != :canceled', { canceled: OrderStatus.CANCELED });
 
     if (restaurantId !== undefined) {
       qb.andWhere('order.restaurantId = :restaurantId', { restaurantId });

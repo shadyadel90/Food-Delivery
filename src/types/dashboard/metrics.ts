@@ -1,7 +1,7 @@
 export type TransactionMetrics = {
-  /** Order count in the period (payment_transaction is not used — never reaches PAID). */
+  /** Orders in the period, cancelled ones left out (payment_transaction is not used — never reaches PAID). */
   transactionCount: number;
-  /** Sum of order.totalAmount in the period. */
+  /** Sum of order.totalAmount over the same orders. */
   transactionAmount: string;
 };
 

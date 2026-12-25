@@ -15,7 +15,7 @@ This pack supersedes the earlier split tickets [#107](https://github.com/abdulla
 | Active customers | `Customer.isActive === true` |
 | Cancelled | Order status `canceled`; window uses `cancelledAt` when set, else placed/created |
 | Not delivered | Status **NOT IN** (`delivered`, `canceled`, `failed`) for orders **placed today** (UTC) |
-| Transactions (count / money) | Orders in period: **count** + **sum(`totalAmount`)** — do **not** use `payment_transaction` (never reaches `PAID`) |
+| Transactions (count / money) | Orders in period, cancelled ones left out: **count** + **sum(`totalAmount`)** — do **not** use `payment_transaction` (never reaches `PAID`) |
 | Daily / monthly | UTC calendar windows; optional `?date=YYYY-MM-DD` / `?month=YYYY-MM` |
 | Reports | CSV downloads (`text/csv` + `Content-Disposition`) |
 | Auth | System endpoints: platform `admin` / `super_admin`. Restaurant endpoints: `requireRestaurantAdminAuth` + ownership |
