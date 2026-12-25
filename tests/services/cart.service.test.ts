@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, describe, it, mock } from 'node:test';
+import { CART_ERRORS, RESTAURANT_ERRORS } from '../../src/errors';
 import type { CartService } from '../../src/services/cart.service';
 import { mockFn } from '../helpers/mock-fn';
 
@@ -68,5 +69,26 @@ describe('CartService addItem', () => {
     assert.equal(saved.quantity, 3);
     assert.equal(saved.totalPrice, '25.50');
     assert.equal(insertItem.mock.calls.length, 0);
+  });
+
+  it('answers 409 when the cart already holds another restaurant', async () => {
+    findItemsByCartId.mock.mockImplementation(async () => [
+      { cartItemId: 1, itemId: 3, restaurantId: 2, quantity: 1, price: '5.00', totalPrice: '5.00' },
+    ]);
+
+    await assert.rejects(service.addItem(4, 10, 1), {
+      statusCode: 409,
+      message: CART_ERRORS.DIFFERENT_RESTAURANT,
+    });
+    assert.equal(insertItem.mock.calls.length, 0);
+  });
+
+  it('answers 404 when the item does not exist', async () => {
+    findItemById.mock.mockImplementation(async () => null);
+
+    await assert.rejects(service.addItem(4, 99, 1), {
+      statusCode: 404,
+      message: RESTAURANT_ERRORS.ITEM_NOT_FOUND,
+    });
   });
 });

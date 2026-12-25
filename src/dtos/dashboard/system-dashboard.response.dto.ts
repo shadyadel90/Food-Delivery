@@ -4,11 +4,11 @@ import { z } from 'zod';
 export const TransactionMetricsDto = z
   .object({
     transactionCount: z.number().int().openapi({
-      description: 'Count of orders in the period (treated as transactions)',
+      description: 'Count of orders in the period, cancelled ones left out (treated as transactions)',
       example: 12,
     }),
     transactionAmount: z.string().openapi({
-      description: 'Sum of order.totalAmount in the period',
+      description: 'Sum of order.totalAmount over the same orders',
       example: '450.00',
     }),
   })
