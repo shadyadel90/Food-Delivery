@@ -42,7 +42,7 @@ One issue → one branch → one PR. Implementation, docs, and tests land togeth
 - `POST /api/v1/admin/login`, `/admin/refresh`, `/admin/logout`
 - `requireAdminAuth` (JWT role `admin` \| `super_admin` + user type admin)
 - `GET /api/v1/dashboard/system?date=&month=`
-- Seed platform admin: phone `+970599000000`, password `password`, email `admin@food.local`
+- Seed platform admin: phone `+970599000000`, password from `SEED_PASSWORD`, email `admin@food.local`
 - OpenAPI: Admin Auth + Dashboard tags
 
 **Out of scope:** Restaurant-scoped metrics, CSV reports, admin UI.

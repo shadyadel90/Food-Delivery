@@ -1,18 +1,56 @@
 # Food Delivery API
 
-Express + TypeScript API for a food delivery app. Layered MVC: routes → controllers → services → repositories → models.
+A REST API for ordering food, from opening a restaurant's menu to tracking the order. Built as a team project in Node.js and TypeScript.
 
-**How we work:** open a GitHub Issue, branch from `main`, open a Pull Request. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
+![Home, dish and cart screens](docs/images/hero.webp)
 
-## Stack
+## What it does
 
-- Node.js 20+, Express, TypeScript
-- pnpm
-- PostgreSQL + PostGIS + TypeORM
-- Joi for environment validation (fails fast on boot)
-- Docker Compose for the API and PostGIS
+74 endpoints under `/api/v1`, for three kinds of people:
 
-PostGIS is required because `restaurant.geoLocation` is a `geography` column. Address locations stay JSON and do not need PostGIS.
+- **Customers:** accounts, saved addresses, cart, orders, tracking and ratings
+- **Restaurant owners:** their restaurants and menus
+- **Admins:** sign-in, a dashboard and CSV reports
+
+## My part
+
+I worked on the customer and admin side:
+
+- Cart: viewing it and removing items
+- Saved addresses
+- Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests
+- Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code
+- Admin sign-in, dashboard and CSV reports
+
+## Built with
+
+Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
+
+PostGIS is required because `restaurant.geoLocation` is a `geography` column. Environment variables are checked with zod, and the app stops at startup if one is missing.
+
+## Quick start
+
+```bash
+cp .env.example .env          # then set SEED_PASSWORD
+docker compose up --build
+docker compose exec api pnpm migrate
+docker compose exec api pnpm seed
+```
+
+The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for local use only.
+
+## Not built yet
+
+- Online payment
+- Sending sign-in codes by SMS
+
+## Design
+
+The iPhone and Android screens are a design draft made on top of the API, not a built app. All names and prices are sample data.
+
+![Ten design draft screens for iPhone and Android](docs/images/screens.webp)
+
+How we work: open an issue, branch from `main`, open a pull request. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Project structure
 
@@ -20,7 +58,7 @@ PostGIS is required because `restaurant.geoLocation` is a `geography` column. Ad
 src/
   app.ts              Express app (middleware + routes)
   server.ts           Process entry: env → database → listen
-  config/             Joi-validated env
+  config/             zod-validated env
   controllers/
   database/
     data-source.ts    TypeORM DataSource
@@ -44,7 +82,7 @@ src/
 
 ## Setup
 
-Copy env, then start the stack in Docker:
+Copy env, set `SEED_PASSWORD` in `.env`, then start the stack in Docker:
 
 ```bash
 cp .env.example .env
@@ -92,8 +130,8 @@ Seed is idempotent. It creates:
 
 | What | Value |
 |---|---|
-| Customer | `customer@food.local` / password `password` |
-| Cart | empty cart for that user (`total_items=0`) |
+| Customer | `customer@food.local` / the password in `SEED_PASSWORD` |
+| Cart | empty cart for that user |
 | Smash Burger | burgers, sides, drinks |
 | Napoli Pizza | pizzas, sides, drinks |
 

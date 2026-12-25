@@ -2,7 +2,13 @@ const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:3000';
 const API_PREFIX = process.env.API_PREFIX ?? '/api/v1';
 const USERS = Number(process.env.USERS ?? 1000);
 const SETUP_CONCURRENCY = Number(process.env.SETUP_CONCURRENCY ?? 20);
-const PASSWORD = process.env.PASSWORD ?? 'password';
+const PASSWORD = process.env.SEED_PASSWORD;
+
+if (!PASSWORD) {
+  console.error('Set SEED_PASSWORD to the password the seed was run with.');
+  process.exit(1);
+}
+
 const OTP = process.env.OTP ?? '123456';
 const SEED_PHONE = process.env.SEED_PHONE ?? '+970599000001';
 const ITEM_ID = process.env.ITEM_ID ? Number(process.env.ITEM_ID) : null;

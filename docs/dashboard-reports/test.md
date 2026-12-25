@@ -29,7 +29,7 @@ node --import ./tests/setup.mjs --import tsx --experimental-test-module-mocks \
 | `tests/services/dashboard.service.test.ts` | On feature branch |
 | `tests/services/admin-auth.service.test.ts` | On feature branch |
 | `tests/middlewares/require-admin.middleware.test.ts` | On feature branch |
-| Seeded platform admin | `+970599000000` / `password` in seed |
+| Seeded platform admin | `+970599000000` / `SEED_PASSWORD` in seed |
 
 ## Unit tests
 
@@ -105,10 +105,10 @@ Swagger: `http://localhost:3000/api/docs` (or `/docs` if remounted — OpenAPI c
 
 | Actor | Phone | Password | Notes |
 |---|---|---|---|
-| Platform admin | `+970599000000` | `password` | `admin@food.local` |
-| Customer | `+970599000001` | `password` | `customer@food.local` |
-| Smash owner | `+970599000010` | `password` | restaurant admin |
-| Napoli owner | `+970599000020` | `password` | restaurant admin |
+| Platform admin | `+970599000000` | `SEED_PASSWORD` | `admin@food.local` |
+| Customer | `+970599000001` | `SEED_PASSWORD` | `customer@food.local` |
+| Smash owner | `+970599000010` | `SEED_PASSWORD` | restaurant admin |
+| Napoli owner | `+970599000020` | `SEED_PASSWORD` | restaurant admin |
 
 Resolve `restaurantId` from seed/DB or from restaurant login session payload (`restaurantId` on restaurant auth response).
 
@@ -120,7 +120,7 @@ BASE=http://localhost:3000/api/v1
 # 1) Admin login
 curl -sS -X POST "$BASE/admin/login" \
   -H 'Content-Type: application/json' \
-  -d '{"phoneNumber":"+970599000000","password":"password"}'
+  -d '{"phoneNumber":"+970599000000","password":"<SEED_PASSWORD>"}'
 # → save accessToken as ADMIN_TOKEN
 
 # 2) System metrics
@@ -137,7 +137,7 @@ curl -sS "$BASE/dashboard/system/reports/transactions/monthly?month=2026-11" \
 # 4) Restaurant login
 curl -sS -X POST "$BASE/restaurants/login" \
   -H 'Content-Type: application/json' \
-  -d '{"phoneNumber":"+970599000010","password":"password"}'
+  -d '{"phoneNumber":"+970599000010","password":"<SEED_PASSWORD>"}'
 # → RESTAURANT_TOKEN + restaurantId (e.g. RID)
 
 # 5) Restaurant metrics + CSV

@@ -13,4 +13,8 @@ export const AppDataSource = new DataSource({
   synchronize: env.database.synchronize,
   entities: [path.join(__dirname, '..', 'models', '**', '*.entity.{ts,js}')],
   migrations: [path.join(__dirname, 'migrations', '**', '*.{ts,js}')],
+  // TypeORM 1.x defaults to "all", which forbids any migration that sets its own
+  // `transaction` flag (e.g. AddOrderPreparingStatus for ALTER TYPE ADD VALUE).
+  // "each" honors per-migration overrides and keeps fresh databases installable.
+  migrationsTransactionMode: 'each',
 });

@@ -15,7 +15,7 @@ Sprints **1–4** are on `feat/112-dashboard-reports`: admin auth, system/restau
 | Planning docs (`docs/dashboard-reports/*`) | Done |
 | Admin login/refresh/logout + `requireAdminAuth` | Implemented |
 | `GET /dashboard/system` | Implemented |
-| Seed admin `+970599000000` / `password` | Implemented |
+| Seed admin `+970599000000` / `SEED_PASSWORD` | Implemented |
 | `GET /dashboard/restaurants/:id` + ownership | Implemented |
 | System + restaurant daily/monthly CSV | Implemented |
 | Unit tests (admin auth, middleware, dashboard service) | Implemented |
@@ -69,7 +69,7 @@ pnpm lint && pnpm lint:arch && pnpm typecheck && pnpm test
 POST /api/v1/admin/login
 Content-Type: application/json
 
-{ "phoneNumber": "+970599000000", "password": "password" }
+{ "phoneNumber": "+970599000000", "password": "<SEED_PASSWORD>" }
 ```
 
 Use `accessToken` as `Authorization: Bearer …` on `/api/v1/dashboard/system` and system report routes.
@@ -80,7 +80,7 @@ Use `accessToken` as `Authorization: Bearer …` on `/api/v1/dashboard/system` a
 POST /api/v1/restaurants/login
 Content-Type: application/json
 
-{ "phoneNumber": "+970599000010", "password": "password" }
+{ "phoneNumber": "+970599000010", "password": "<SEED_PASSWORD>" }
 ```
 
 (`+970599000020` for Napoli.) Session includes `restaurantId`. Call `/api/v1/dashboard/restaurants/{restaurantId}/…` with that token only for owned restaurants.
@@ -89,7 +89,7 @@ Content-Type: application/json
 
 ```http
 POST /api/v1/customers/login
-{ "phoneNumber": "+970599000001", "password": "password" }
+{ "phoneNumber": "+970599000001", "password": "<SEED_PASSWORD>" }
 ```
 
 Seed log line after `pnpm seed` also prints a place-order hint (addressId / paymentMethodId / cart).

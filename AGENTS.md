@@ -35,7 +35,7 @@ node --import ./tests/setup.mjs --import tsx --experimental-test-module-mocks --
 ## Database / migrations
 
 - Schema changes require a TypeORM migration in the same PR: `pnpm migration:generate -- src/database/migrations/Name` (the script already pins `-d src/database/data-source.ts`). Never rewrite a migration that landed on `main`.
-- Apply with `pnpm migration:run` / `pnpm seed`. Seed is idempotent (creates customer `customer@food.local` / `password`, two seeded restaurants).
+- Apply with `pnpm migration:run` / `pnpm seed`. Seed is idempotent (creates customer `customer@food.local` with the password in `SEED_PASSWORD`, two seeded restaurants).
 - PostGIS image (`postgis/postgis:16-3.5-alpine`) is required; `restaurant.geoLocation` is a `geography` column.
 
 ## Docker vs host

@@ -1,3 +1,4 @@
+import { env } from '../../config';
 import { RestaurantStatus, RoleName, UserTypeName } from '../../enums';
 import { Address } from '../../models/address.entity';
 import { Cart } from '../../models/cart/cart.entity';
@@ -15,7 +16,7 @@ import { AppDataSource } from '../data-source';
 import { hashPassword, isHashedPassword, logger } from '../../shared';
 
 const PLACEHOLDER_IMAGE = 'https://picsum.photos/seed';
-const SEED_PASSWORD = 'password';
+const SEED_PASSWORD_MIN_LENGTH = 8;
 
 type SeedItem = {
   name: string;
@@ -228,6 +229,18 @@ const userTypeNameByRole: Record<string, (typeof UserTypeName)[keyof typeof User
   [RoleName.RESTAURANT_ADMIN]: UserTypeName.RESTAURANT_USER,
 };
 
+function requireSeedPassword(): string {
+  const password = env.seedPassword ?? '';
+
+  if (password.length < SEED_PASSWORD_MIN_LENGTH) {
+    throw new Error(
+      `Set SEED_PASSWORD in .env (at least ${SEED_PASSWORD_MIN_LENGTH} characters) before running the seed.`,
+    );
+  }
+
+  return password;
+}
+
 async function upsertUser(input: {
   name: string;
   email: string;
@@ -239,7 +252,7 @@ async function upsertUser(input: {
 
   if (existing) {
     if (!isHashedPassword(existing.password)) {
-      existing.password = await hashPassword(SEED_PASSWORD);
+      existing.password = await hashPassword(requireSeedPassword());
       existing.updatedAt = new Date();
       return users.save(existing);
     }
@@ -247,7 +260,7 @@ async function upsertUser(input: {
     return existing;
   }
 
-  const passwordHash = await hashPassword(SEED_PASSWORD);
+  const passwordHash = await hashPassword(requireSeedPassword());
 
   const userTypeName = userTypeNameByRole[input.role] ?? UserTypeName.CUSTOMER;
   const userType = await AppDataSource.getRepository(UserType).findOneBy({ name: userTypeName });
@@ -488,6 +501,8 @@ async function seedRestaurant(seed: SeedRestaurant): Promise<void> {
 }
 
 export async function seedRestaurantCatalog(): Promise<void> {
+  requireSeedPassword();
+
   for (const userType of USER_TYPES) {
     await upsertUserType(userType.name, userType.label);
   }
@@ -519,9 +534,9 @@ export async function seedRestaurantCatalog(): Promise<void> {
   });
 
   logger.info(
-    `Place-order ready: POST /api/v1/customers/login with { "phoneNumber": "${CUSTOMER.phone}", "password": "${SEED_PASSWORD}" }, then POST /api/v1/orders with Authorization: Bearer <accessToken> and body { "addressId": ${address.addressId}, "paymentMethodId": ${paymentMethod.paymentMethodId} } (${cartItemCount} cart item(s); other address ${otherAddress.addressId} is not owned by this customer)`,
+    `Place-order ready: POST /api/v1/customers/login with { "phoneNumber": "${CUSTOMER.phone}", "password": <SEED_PASSWORD> }, then POST /api/v1/orders with Authorization: Bearer <accessToken> and body { "addressId": ${address.addressId}, "paymentMethodId": ${paymentMethod.paymentMethodId} } (${cartItemCount} cart item(s); other address ${otherAddress.addressId} is not owned by this customer)`,
   );
   logger.info(
-    `Admin dashboard ready: POST /api/v1/admin/login with { "phoneNumber": "${ADMIN.phone}", "password": "${SEED_PASSWORD}" }, then GET /api/v1/dashboard/system with Authorization: Bearer <accessToken>`,
+    `Admin dashboard ready: POST /api/v1/admin/login with { "phoneNumber": "${ADMIN.phone}", "password": <SEED_PASSWORD> }, then GET /api/v1/dashboard/system with Authorization: Bearer <accessToken>`,
   );
 }
