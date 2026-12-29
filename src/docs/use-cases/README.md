@@ -3505,7 +3505,7 @@ flowchart TD
     Active -- No --> Res404[Return 404 Restaurant not found]
     Active -- Yes --> Menu{Enabled menu exists?}
     Menu -- No --> Res404b[Return 404 Menu not found]
-    Menu -- Yes --> Search[(Available items whose name contains the text)]
+    Menu -- Yes --> Search[(Available items in an active category whose name contains the text)]
     Search --> Res200([Return 200 OK + page])
 ```
 
@@ -3539,6 +3539,7 @@ sequenceDiagram
             Restaurants-->>Browse: enabled menu
             Browse->>MenuItems: searchAvailableItems(restaurantId, menuId, name, skip, take)
             MenuItems->>ItemStore: searchAvailableItems(restaurantId, menuId, name, skip, take)
+            Note over ItemStore: Only available items with at least one active category
             ItemStore-->>MenuItems: items and total
             MenuItems-->>API: page
             API-->>Client: 200 OK { items, page, limit, total }
