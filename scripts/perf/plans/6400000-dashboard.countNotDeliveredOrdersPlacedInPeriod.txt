@@ -1,0 +1,24 @@
+dashboard.countNotDeliveredOrdersPlacedInPeriod — EXPLAIN (ANALYZE, BUFFERS)
+source:     src/repositories/dashboard.repository.ts:countNotDeliveredOrdersPlacedInPeriod
+budget:     150ms
+why:        Restaurant dashboard: open orders in a date window. The restaurant_id row lookup is highly selective, so the index must serve it even though the window filter itself is a non-sargable expression.
+captured:   2026-11-26T16:13:16.606Z
+database:   food_delivery_perf (6,400,000 orders)
+
+Aggregate  (cost=1632.38..1632.39 rows=1 width=8) (actual time=10.098..10.100 rows=1 loops=1)
+  Buffers: shared hit=244
+  ->  Bitmap Heap Scan on "order"  (cost=1179.63..1632.38 rows=1 width=0) (actual time=9.969..10.088 rows=107 loops=1)
+        Recheck Cond: ((restaurant_id = 184) AND (status = ANY ('{pending,confirmed,preparing,onTheWay}'::order_status_enum[])))
+        Filter: ((COALESCE(placed_at, created_at) >= '2026-10-27 16:13:16.541'::timestamp without time zone) AND (COALESCE(placed_at, created_at) < '2026-11-26 16:13:16.541'::timestamp without time zone))
+        Heap Blocks: exact=107
+        Buffers: shared hit=244
+        ->  BitmapAnd  (cost=1179.63..1179.63 rows=115 width=0) (actual time=9.942..9.943 rows=0 loops=1)
+              Buffers: shared hit=137
+              ->  Bitmap Index Scan on "IDX_order_restaurant_created_at"  (cost=0.00..355.25 rows=12643 width=0) (actual time=0.892..0.892 rows=12800 loops=1)
+                    Index Cond: (restaurant_id = 184)
+                    Buffers: shared hit=56
+              ->  Bitmap Index Scan on "IDX_order_status_created_at"  (cost=0.00..824.12 rows=58453 width=0) (actual time=8.698..8.698 rows=53333 loops=1)
+                    Index Cond: (status = ANY ('{pending,confirmed,preparing,onTheWay}'::order_status_enum[]))
+                    Buffers: shared hit=81
+Planning Time: 0.106 ms
+Execution Time: 10.202 ms

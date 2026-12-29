@@ -1,0 +1,223 @@
+QUERY BREAKPOINT REPORT
+=======================
+Generated:      2026-11-26T12:14:43.698Z
+Started:        2026-11-25T17:20:45.957Z
+Driver:         scripts/perf/breakpoint-run.mjs
+Report file:    scripts/perf/breakpoint-report.txt
+Database:       food_delivery_perf
+Protocol:       2 warmup + 5 measured runs per query, median server
+                Execution Time from EXPLAIN (ANALYZE, BUFFERS); plan shape checked on every measured run.
+Broken =        perf:explain FAIL: query error, plan-shape violation, or median over budget.
+Ladder:         PERF_SCALE 1, 2, 4, 8, 16, 32, 64, 128, 256, 320 -> 100,000 ... 32,000,000 orders
+                (customers + orders scale, restaurants fixed at 500, menus/carts scale with customers)
+Stop reason:    ladder completed — every level attempted
+Top level:      32,000,000 orders (PERF_SCALE=320)
+Result:         4 of 9 queries broke; 5 survived every level
+Free disk (C:): 51.2 GB -> 16.8 GB (floor 15.0 GB, calibrated 2144 B/order)
+
+FIRST BREAK PER QUERY
+=====================
+
+  dashboard.countOrdersPlacedInPeriod
+    source:      src/repositories/dashboard.repository.ts:countOrdersPlacedInPeriod
+    budget:      150ms
+    first broke: 1,600,000 orders (PERF_SCALE=16) at 2026-11-25T17:51:58.030Z
+    last passed: 800,000 orders
+    reason:      over budget: median 163.1ms > 150ms
+
+  dashboard.countCancelledOrdersInPeriod
+    source:      src/repositories/dashboard.repository.ts:countCancelledOrdersInPeriod
+    budget:      150ms
+    first broke: 6,400,000 orders (PERF_SCALE=64) at 2026-11-25T19:28:32.561Z
+    last passed: 3,200,000 orders
+    reason:      over budget: median 602.3ms > 150ms
+
+  dashboard.aggregateOrderTotalsInPeriod
+    source:      src/repositories/dashboard.repository.ts:aggregateOrderTotalsInPeriod
+    budget:      150ms
+    first broke: 1,600,000 orders (PERF_SCALE=16) at 2026-11-25T17:51:58.038Z
+    last passed: 800,000 orders
+    reason:      over budget: median 194.6ms > 150ms
+
+  dashboard.findOrdersForTransactionReport
+    source:      src/repositories/dashboard.repository.ts:findOrdersForTransactionReport
+    budget:      150ms
+    first broke: 1,600,000 orders (PERF_SCALE=16) at 2026-11-25T17:51:58.038Z
+    last passed: 800,000 orders
+    reason:      over budget: median 331.6ms > 150ms
+
+SURVIVORS — never broke through the top of the ladder (32,000,000 orders)
+========================================================================
+
+  order.findByRestaurantId  (budget 100ms)
+    reads one restaurant's rows and sorts them by COALESCE(placed_at, created_at) (not index-served) — cost grows with orders-per-restaurant, so it only breaks near the top of the ladder
+    worst observed median: 44.9ms at 32,000,000 orders
+
+  order.getOrdersByCustomerId  (budget 50ms)
+    indexed (customer_id, created_at) range read stopped by LIMIT 15 — constant work at any volume
+    worst observed median: 0.2ms at 400,000 orders
+
+  order.customerHasInProgressOrder  (budget 50ms)
+    indexed count over the fixture's fixed 2-day in-progress slice — bounded per customer at any volume
+    worst observed median: 0.3ms at 400,000 orders
+
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  (budget 150ms)
+    highly selective indexed count (restaurant_id + 30-day window + status) — the restaurant row lookup stays tiny at any volume
+    worst observed median: 56.9ms at 25,600,000 orders
+
+  cart.getCartWithItemsByCustomerId  (budget 50ms)
+    point lookup: one cart plus its items via IDX_cart_item_cart_id — constant work
+    worst observed median: 0.3ms at 3,200,000 orders
+
+PER-LEVEL RESULTS
+=================
+
+PERF_SCALE=1 — 100,000 orders (2026-11-25T17:21:39.783Z)
+  fixture build 50.6s · checks 1.5s · disk 51.2 GB -> 51.2 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    0.2ms      100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              ok    13.1ms     150ms    -
+  dashboard.countCancelledOrdersInPeriod           ok    2.6ms      150ms    -
+  dashboard.aggregateOrderTotalsInPeriod           ok    13.8ms     150ms    -
+  dashboard.findOrdersForTransactionReport         ok    18.8ms     150ms    -
+  order.customerHasInProgressOrder                 ok    0.2ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    0.3ms      150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=2 — 200,000 orders (2026-11-25T17:23:49.017Z)
+  fixture build 124.2s · checks 3.4s · disk 51.2 GB -> 51.0 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    0.4ms      100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              ok    40.8ms     150ms    -
+  dashboard.countCancelledOrdersInPeriod           ok    6.0ms      150ms    -
+  dashboard.aggregateOrderTotalsInPeriod           ok    54.2ms     150ms    -
+  dashboard.findOrdersForTransactionReport         ok    59.0ms     150ms    -
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    0.6ms      150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=4 — 400,000 orders (2026-11-25T17:28:26.680Z)
+  fixture build 271.6s · checks 3.8s · disk 51.0 GB -> 50.6 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    1.7ms      100ms    -
+  order.getOrdersByCustomerId                      ok    0.2ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              ok    71.9ms     150ms    -
+  dashboard.countCancelledOrdersInPeriod           ok    20.3ms     150ms    -
+  dashboard.aggregateOrderTotalsInPeriod           ok    71.0ms     150ms    -
+  dashboard.findOrdersForTransactionReport         ok    92.0ms     150ms    -
+  order.customerHasInProgressOrder                 ok    0.3ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    0.5ms      150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=8 — 800,000 orders (2026-11-25T17:36:19.320Z)
+  fixture build 465.9s · checks 4.6s · disk 50.6 GB -> 50.4 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    2.6ms      100ms    -
+  order.getOrdersByCustomerId                      ok    0.2ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              ok    81.2ms     150ms    -
+  dashboard.countCancelledOrdersInPeriod           ok    25.2ms     150ms    -
+  dashboard.aggregateOrderTotalsInPeriod           ok    95.3ms     150ms    -
+  dashboard.findOrdersForTransactionReport         ok    147.6ms    150ms    -
+  order.customerHasInProgressOrder                 ok    0.2ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    1.3ms      150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=16 — 1,600,000 orders (2026-11-25T17:51:58.038Z)
+  fixture build 928.3s · checks 8.9s · disk 50.4 GB -> 50.3 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    5.1ms      100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              FAIL  163.1ms    150ms    over budget 163.1ms > 150ms
+  dashboard.countCancelledOrdersInPeriod           ok    100.5ms    150ms    -
+  dashboard.aggregateOrderTotalsInPeriod           FAIL  194.6ms    150ms    over budget 194.6ms > 150ms
+  dashboard.findOrdersForTransactionReport         FAIL  331.6ms    150ms    over budget 331.6ms > 150ms
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    1.5ms      150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=32 — 3,200,000 orders (2026-11-25T18:22:32.104Z)
+  fixture build 1813.1s · checks 18.7s · disk 50.3 GB -> 49.2 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    4.1ms      100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              FAIL  274.1ms    150ms    over budget 274.1ms > 150ms
+  dashboard.countCancelledOrdersInPeriod           ok    131.5ms    150ms    -
+  dashboard.aggregateOrderTotalsInPeriod           FAIL  299.6ms    150ms    over budget 299.6ms > 150ms
+  dashboard.findOrdersForTransactionReport         FAIL  699.1ms    150ms    over budget 699.1ms > 150ms
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    6.4ms      150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.3ms      50ms     -
+
+PERF_SCALE=64 — 6,400,000 orders (2026-11-25T19:28:32.563Z)
+  fixture build 3884.8s · checks 70.4s · disk 49.2 GB -> 46.2 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    11.6ms     100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              FAIL  971.2ms    150ms    over budget 971.2ms > 150ms
+  dashboard.countCancelledOrdersInPeriod           FAIL  602.3ms    150ms    over budget 602.3ms > 150ms
+  dashboard.aggregateOrderTotalsInPeriod           FAIL  793.1ms    150ms    over budget 793.1ms > 150ms
+  dashboard.findOrdersForTransactionReport         FAIL  1364.5ms   150ms    over budget 1364.5ms > 150ms
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    11.2ms     150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=128 — 12,800,000 orders (2026-11-25T21:34:36.833Z)
+  fixture build 7343.6s · checks 217.1s · disk 46.1 GB -> 43.2 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    22.8ms     100ms    -
+  order.getOrdersByCustomerId                      ok    0.2ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              FAIL  16998.2ms  150ms    over budget 16998.2ms > 150ms
+  dashboard.countCancelledOrdersInPeriod           FAIL  1455.0ms   150ms    over budget 1455.0ms > 150ms
+  dashboard.aggregateOrderTotalsInPeriod           FAIL  1294.2ms   150ms    over budget 1294.2ms > 150ms
+  dashboard.findOrdersForTransactionReport         FAIL  3044.5ms   150ms    over budget 3044.5ms > 150ms
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    27.9ms     150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=256 — 25,600,000 orders (2026-11-26T01:38:56.793Z)
+  fixture build 14352.1s · checks 304.3s · disk 42.9 GB -> 31.7 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    35.9ms     100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              FAIL  3594.4ms   150ms    over budget 3594.4ms > 150ms
+  dashboard.countCancelledOrdersInPeriod           FAIL  20693.5ms  150ms    over budget 20693.5ms > 150ms
+  dashboard.aggregateOrderTotalsInPeriod           FAIL  5656.0ms   150ms    over budget 5656.0ms > 150ms
+  dashboard.findOrdersForTransactionReport         FAIL  9861.2ms   150ms    over budget 9861.2ms > 150ms
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    56.9ms     150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+PERF_SCALE=320 — 32,000,000 orders (2026-11-26T12:14:42.597Z)
+  fixture build 37947.9s · checks 193.9s · disk 30.8 GB -> 18.1 GB
+  query                                            status  median     budget   detail
+  -----------------------------------------------  ----  ---------  -------  ------------------------------
+  order.findByRestaurantId                         ok    44.9ms     100ms    -
+  order.getOrdersByCustomerId                      ok    0.1ms      50ms     -
+  dashboard.countOrdersPlacedInPeriod              FAIL  4150.8ms   150ms    over budget 4150.8ms > 150ms
+  dashboard.countCancelledOrdersInPeriod           FAIL  4481.0ms   150ms    over budget 4481.0ms > 150ms
+  dashboard.aggregateOrderTotalsInPeriod           FAIL  4446.4ms   150ms    over budget 4446.4ms > 150ms
+  dashboard.findOrdersForTransactionReport         FAIL  7943.9ms   150ms    over budget 7943.9ms > 150ms
+  order.customerHasInProgressOrder                 ok    0.1ms      50ms     -
+  dashboard.countNotDeliveredOrdersPlacedInPeriod  ok    49.8ms     150ms    -
+  cart.getCartWithItemsByCustomerId                ok    0.2ms      50ms     -
+
+NOTES
+=====
+  levels attempted: 100,000, 200,000, 400,000, 800,000, 1,600,000, 3,200,000, 6,400,000, 12,800,000, 25,600,000, 32,000,000 orders
+  levels skipped:   none
+  fixture.mjs truncates in its own transaction, so peak disk = new data only.
+  PERF_SCALE grows customers + orders; restaurants/menus stay fixed.
+  Medians come from a shared desktop — treat close calls (within ~20% of a budget) as indicative.
+
+End of report.

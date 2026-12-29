@@ -19,7 +19,7 @@ import {
   UpdateOrderStatusDto,
   successResponse,
 } from '../../dtos';
-import { requireRestaurantAdminAuth, validateRequest } from '../../middlewares';
+import { requireRestaurantAdminAuth, strictAuthLimiters, validateRequest } from '../../middlewares';
 
 const restaurantRoutes = Router();
 
@@ -168,11 +168,13 @@ registry.registerPath({
       description: 'Owner phone or email already registered',
       content: errorContent,
     },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/',
+  ...strictAuthLimiters,
   validateRequest({ body: RegisterRestaurantDto }),
   restaurantController.registerRestaurant,
 );
@@ -198,11 +200,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Invalid credentials or not a restaurant admin', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/login',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginDto }),
   restaurantAuthController.login,
 );
@@ -227,11 +231,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Refresh token is invalid, expired, or not a restaurant admin', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/refresh',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   restaurantAuthController.refresh,
 );
@@ -257,11 +263,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Refresh token is invalid or expired', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/logout',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   restaurantAuthController.logout,
 );

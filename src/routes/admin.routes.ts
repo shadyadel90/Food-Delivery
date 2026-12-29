@@ -9,7 +9,7 @@ import {
   RefreshTokenDto,
   successResponse,
 } from '../dtos';
-import { validateRequest } from '../middlewares';
+import { strictAuthLimiters, validateRequest } from '../middlewares';
 
 const adminRoutes = Router();
 
@@ -36,10 +36,11 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Invalid credentials or not an admin', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
-adminRoutes.post('/login', validateRequest({ body: LoginDto }), adminAuthController.login);
+adminRoutes.post('/login', ...strictAuthLimiters, validateRequest({ body: LoginDto }), adminAuthController.login);
 
 registry.registerPath({
   method: 'post',
@@ -61,10 +62,11 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Refresh token is invalid, expired, or not an admin', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
-adminRoutes.post('/refresh', validateRequest({ body: RefreshTokenDto }), adminAuthController.refresh);
+adminRoutes.post('/refresh', ...strictAuthLimiters, validateRequest({ body: RefreshTokenDto }), adminAuthController.refresh);
 
 registry.registerPath({
   method: 'post',
@@ -87,9 +89,10 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Refresh token is invalid or expired', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
-adminRoutes.post('/logout', validateRequest({ body: RefreshTokenDto }), adminAuthController.logout);
+adminRoutes.post('/logout', ...strictAuthLimiters, validateRequest({ body: RefreshTokenDto }), adminAuthController.logout);
 
 export { adminRoutes };

@@ -18,6 +18,10 @@
     "lint:arch": "node scripts/check-arch-types.cjs && depcruise \"src/**/*.ts\" --config .dependency-cruiser.cjs",
     "typecheck": "tsc --noEmit",
     "test": "node tests/run.mjs",
+    "perf:fixture": "node scripts/perf/fixture.mjs",
+    "perf:capture": "tsx scripts/perf/capture-sql.ts",
+    "perf:explain": "node scripts/perf/explain-check.mjs",
+    "perf:plans": "node scripts/perf/explain-check.mjs --plans",
     "prepare": "husky"
   },
   "packageManager": "pnpm@10.30.2",
@@ -29,9 +33,11 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.4",
     "helmet": "^8.3.0",
     "http-status-codes": "^2.3.0",
     "jsonwebtoken": "^9.0.3",
@@ -40,11 +46,13 @@
     "reflect-metadata": "^0.2.2",
     "swagger-ui-express": "^5.0.1",
     "typeorm": "^1.1.0",
+    "ua-parser-js": "^2.0.11",
     "winston": "^3.19.0",
     "zod": "^4.5.4"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",

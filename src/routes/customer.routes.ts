@@ -33,7 +33,7 @@ import {
   VerifyPhoneDto,
   successResponse,
 } from '../dtos';
-import { requireCustomerAuth, validateRequest } from '../middlewares';
+import { requireCustomerAuth, strictAuthLimiters, validateRequest } from '../middlewares';
 
 const customerRoutes = Router();
 
@@ -62,11 +62,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', ...errorContent },
     409: { description: 'Phone or email already registered', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/register',
+  ...strictAuthLimiters,
   validateRequest({ body: RegisterCustomerDto }),
   customerAuthController.registerCustomer,
 );
@@ -93,12 +95,13 @@ registry.registerPath({
     400: { description: 'Invalid input, missing/expired OTP, or incorrect code', ...errorContent },
     404: { description: 'Customer not found', ...errorContent },
     409: { description: 'Phone already verified', ...errorContent },
-    429: { description: 'Too many incorrect OTP attempts', ...errorContent },
+    429: { description: 'Too many incorrect OTP attempts or too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/verify-phone',
+  ...strictAuthLimiters,
   validateRequest({ body: VerifyPhoneDto }),
   customerAuthController.verifyPhone,
 );
@@ -124,11 +127,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     404: { description: 'Customer not found', ...errorContent },
     409: { description: 'Phone already verified', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/resend-otp',
+  ...strictAuthLimiters,
   validateRequest({ body: ResendOtpDto }),
   customerAuthController.resendOtp,
 );
@@ -154,11 +159,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Invalid credentials', ...errorContent },
     403: { description: 'Phone not verified or account deactivated', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/login',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginDto }),
   customerAuthController.login,
 );
@@ -183,11 +190,13 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(LoginOtpSentResponseDto) } },
     },
     400: { description: 'Invalid request body', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/login/send-otp',
+  ...strictAuthLimiters,
   validateRequest({ body: SendLoginOtpDto }),
   customerAuthController.sendLoginOtp,
 );
@@ -212,12 +221,13 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(AuthSessionResponseDto) } },
     },
     400: { description: 'Invalid input, missing/expired code, or incorrect code', ...errorContent },
-    429: { description: 'Too many incorrect code attempts', ...errorContent },
+    429: { description: 'Too many incorrect code attempts or too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/login/verify-otp',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginWithOtpDto }),
   customerAuthController.loginWithOtp,
 );
@@ -243,11 +253,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Refresh token is invalid or expired', ...errorContent },
     403: { description: 'Account is deactivated or phone is not verified', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/refresh',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   customerAuthController.refresh,
 );
@@ -273,11 +285,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Refresh token JWT is invalid', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/logout',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   customerAuthController.logout,
 );
@@ -304,11 +318,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Invalid phone number or password', ...errorContent },
     403: { description: 'Phone is not verified', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/activate',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginDto }),
   customerAuthController.activateAccount,
 );
@@ -333,11 +349,13 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(PasswordResetResponseDto) } },
     },
     400: { description: 'Invalid request body', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/forgot-password',
+  ...strictAuthLimiters,
   validateRequest({ body: ForgotPasswordDto }),
   customerAuthController.forgotPassword,
 );
@@ -362,12 +380,13 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(PasswordResetResponseDto) } },
     },
     400: { description: 'Invalid input, missing/expired code, or incorrect code', ...errorContent },
-    429: { description: 'Too many incorrect code attempts', ...errorContent },
+    429: { description: 'Too many incorrect code attempts or too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/reset-password',
+  ...strictAuthLimiters,
   validateRequest({ body: ResetPasswordDto }),
   customerAuthController.resetPassword,
 );

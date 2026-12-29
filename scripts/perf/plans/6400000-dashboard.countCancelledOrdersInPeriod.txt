@@ -1,0 +1,15 @@
+dashboard.countCancelledOrdersInPeriod — EXPLAIN (ANALYZE, BUFFERS)
+source:     src/repositories/dashboard.repository.ts:countCancelledOrdersInPeriod
+budget:     150ms
+why:        Cancelled-order count for a date window. Served by IDX_order_cancelled_effective (status leads the key so the parameter is an index-bound prefix; Index Only Scan). Before it existed the status index heap-read every canceled row ever to apply the date filter.
+captured:   2026-11-27T15:34:59.614Z
+database:   food_delivery_perf (6,400,000 orders)
+
+Aggregate  (cost=3661.73..3661.74 rows=1 width=8) (actual time=16.186..16.187 rows=1 loops=1)
+  Buffers: shared hit=40145
+  ->  Index Only Scan using "IDX_order_cancelled_effective" on "order"  (cost=0.56..3490.01 rows=68687 width=0) (actual time=0.042..13.153 rows=64828 loops=1)
+        Index Cond: ((status = 'canceled'::order_status_enum) AND ((COALESCE(cancelled_at, COALESCE(placed_at, created_at))) >= '2026-10-28 15:34:59.524'::timestamp without time zone) AND ((COALESCE(cancelled_at, COALESCE(placed_at, created_at))) < '2026-11-27 15:34:59.524'::timestamp without time zone))
+        Heap Fetches: 0
+        Buffers: shared hit=40145
+Planning Time: 0.095 ms
+Execution Time: 16.254 ms

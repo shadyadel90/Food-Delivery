@@ -1,7 +1,29 @@
+import { createHmac } from 'crypto';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
 dotenv.config({ quiet: true });
+
+const FIFTEEN_MINUTES_IN_MS = 15 * 60 * 1000;
+const MAX_TRUSTED_PROXY_HOPS = 32;
+
+const positiveInt = (fallback: number) => z.coerce.number().int().positive().default(fallback);
+
+const trustProxySchema = z
+  .string()
+  .trim()
+  .default('false')
+  .superRefine((value, ctx) => {
+    if (value === 'false' || isTrustProxyHopCount(value)) {
+      return;
+    }
+
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Use false or a hop count from 1 to 32. true is not allowed.',
+    });
+  })
+  .transform((value): false | number => (value === 'false' ? false : Number(value)));
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,12 +41,25 @@ const envSchema = z.object({
 
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
+  DEVICE_ID_SECRET: z.string().min(32).optional(),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
 
   CORS_ORIGIN: z.string().default('*'),
 
   SEED_PASSWORD: z.string().optional(),
+
+  TRUST_PROXY: trustProxySchema,
+  RATE_LIMIT_GENERAL_WINDOW_MS: positiveInt(FIFTEEN_MINUTES_IN_MS),
+  RATE_LIMIT_GENERAL_MAX: positiveInt(300),
+  RATE_LIMIT_GENERAL_IP_WINDOW_MS: positiveInt(FIFTEEN_MINUTES_IN_MS),
+  RATE_LIMIT_GENERAL_IP_MAX: positiveInt(1500),
+  RATE_LIMIT_AUTH_DEVICE_WINDOW_MS: positiveInt(FIFTEEN_MINUTES_IN_MS),
+  RATE_LIMIT_AUTH_DEVICE_MAX: positiveInt(20),
+  RATE_LIMIT_AUTH_ACCOUNT_WINDOW_MS: positiveInt(FIFTEEN_MINUTES_IN_MS),
+  RATE_LIMIT_AUTH_ACCOUNT_MAX: positiveInt(8),
+  RATE_LIMIT_AUTH_IP_WINDOW_MS: positiveInt(FIFTEEN_MINUTES_IN_MS),
+  RATE_LIMIT_AUTH_IP_MAX: positiveInt(200),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -63,4 +98,39 @@ export const env = {
   },
   corsOrigin: value.CORS_ORIGIN,
   seedPassword: value.SEED_PASSWORD,
+  trustProxy: value.TRUST_PROXY,
+  deviceIdSecret:
+    value.DEVICE_ID_SECRET ??
+    createHmac('sha256', value.JWT_REFRESH_SECRET).update('device-id-cookie').digest('hex'),
+  rateLimit: {
+    enabled: value.NODE_ENV !== 'test',
+    general: {
+      windowMs: value.RATE_LIMIT_GENERAL_WINDOW_MS,
+      max: value.RATE_LIMIT_GENERAL_MAX,
+    },
+    generalIp: {
+      windowMs: value.RATE_LIMIT_GENERAL_IP_WINDOW_MS,
+      max: value.RATE_LIMIT_GENERAL_IP_MAX,
+    },
+    authDevice: {
+      windowMs: value.RATE_LIMIT_AUTH_DEVICE_WINDOW_MS,
+      max: value.RATE_LIMIT_AUTH_DEVICE_MAX,
+    },
+    authAccount: {
+      windowMs: value.RATE_LIMIT_AUTH_ACCOUNT_WINDOW_MS,
+      max: value.RATE_LIMIT_AUTH_ACCOUNT_MAX,
+    },
+    authIp: {
+      windowMs: value.RATE_LIMIT_AUTH_IP_WINDOW_MS,
+      max: value.RATE_LIMIT_AUTH_IP_MAX,
+    },
+  },
 } as const;
+
+function isTrustProxyHopCount(value: string): boolean {
+  if (!/^[1-9]\d*$/.test(value)) {
+    return false;
+  }
+
+  return Number(value) <= MAX_TRUSTED_PROXY_HOPS;
+}

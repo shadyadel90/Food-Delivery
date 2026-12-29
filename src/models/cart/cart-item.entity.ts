@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -12,6 +13,9 @@ import { MenuItem } from '../menu-item.entity';
 import { Restaurant } from '../restaurant.entity';
 
 @Entity({ name: 'cart_item' })
+// Explicit name so the migration and TypeORM's schema comparison (by name)
+// agree — the default naming strategy would emit a hashed IDX_ name.
+@Index('IDX_cart_item_cart_id', ['cartId'])
 export class CartItem {
   @PrimaryGeneratedColumn({ name: 'cart_item_id', type: 'int' })
   cartItemId: number;

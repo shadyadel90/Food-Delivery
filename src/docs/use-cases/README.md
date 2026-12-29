@@ -1,6 +1,11 @@
 # Use cases
 
-Customer authentication, profile, cart, checkout, order, restaurant order history, restaurant management, payment method, and address flows for the Food Delivery API. Diagrams are Mermaid and render on GitHub, in VS Code/Cursor preview, and on any Markdown viewer with Mermaid support.
+Customer authentication, profile, cart, checkout, order, restaurant order history, restaurant management, restaurant browsing, payment method, and address flows for the Food Delivery API. Diagrams are Mermaid and render on GitHub, in VS Code/Cursor preview, and on any Markdown viewer with Mermaid support.
+
+## API-wide notes
+
+- **OpenAPI / Swagger docs:** `GET /api/v1/docs` and `GET /api/v1/docs.json` are only enabled when `NODE_ENV` is not `production`. In `production`, both paths return **404**.
+- **Rate limiting:** Routes under `API_PREFIX` (excluding `/health`, `/health/*`, and non-production `/docs` paths) enforce rate limits and return **429 Too Many Requests** when exceeded. General requests are bucketed per authenticated user (or signed `fd_did` device cookie / passive device fingerprint for guests) alongside a per-IP network safety limit. Customer, restaurant, and platform admin auth routes apply additional stricter per-device, per-account+IP, and per-IP limits. Rate limiting is disabled when `NODE_ENV=test`.
 
 ## Cart
 
