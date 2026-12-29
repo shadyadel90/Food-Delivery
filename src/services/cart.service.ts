@@ -2,18 +2,13 @@ import type { EntityManager } from 'typeorm';
 import { AppError, CART_ERRORS, RESTAURANT_ERRORS } from '../errors';
 import { Cart, CartItem, MenuItem } from '../models';
 import { cartRepository } from '../repositories/cart.repository';
-import { toMoney } from '../shared/money';
-import { CartItemResponse, CheckoutCartItem } from '../types/cart';
+import { isOrderable } from '../shared/menu-item';
+import { MAX_MONEY, toMoney } from '../shared/money';
+import { CART_MAX_QUANTITY, CartItemResponse, CheckoutCartItem } from '../types/cart';
 
 export class CartService {
-  async createCartForCustomer(customerId: number): Promise<Cart> {
-    const cart = await cartRepository.findByCustomerId(customerId);
-
-    if (cart) {
-      return cart;
-    }
-
-    return cartRepository.insertCustomerCart(customerId);
+  async createCartForCustomer(customerId: number): Promise<void> {
+    await cartRepository.insertCustomerCart(customerId);
   }
 
   async addItem(
@@ -21,10 +16,12 @@ export class CartService {
     itemId: number,
     quantity = 1,
   ): Promise<{ cart: Cart; items: CartItemResponse[] }> {
-    const cart = await this.createCartForCustomer(customerId);
-    await this.addItemToCart(cart.cartId, itemId, quantity);
+    return cartRepository.runInTransaction(async (manager) => {
+      const cart = await this.lockOrCreateCart(customerId, manager);
+      await this.addItemToCart(cart.cartId, itemId, quantity, manager);
 
-    return this.getCartView(cart);
+      return this.getCartView(cart, manager);
+    });
   }
 
   async viewCart(customerId: number): Promise<{ cart: Cart; items: CartItemResponse[] } | null> {
@@ -42,30 +39,54 @@ export class CartService {
     itemId: number,
     quantity: number,
   ): Promise<{ cart: Cart; items: CartItemResponse[] }> {
-    const { cart, cartItem } = await this.getCartItem(customerId, itemId);
-    await this.updateCartItemQuantity(cartItem.cartItemId, cartItem.price, quantity);
+    return cartRepository.runInTransaction(async (manager) => {
+      const cart = await this.lockCart(customerId, manager);
+      const cartItem = await this.getCartItem(cart.cartId, itemId, manager);
 
-    return this.getCartView(cart);
+      if (quantity === 0) {
+        await cartRepository.removeItem(cartItem.cartItemId, manager);
+      } else {
+        this.checkLineTotal(cartItem.price, quantity);
+        await cartRepository.updateItemQuantity(
+          cartItem.cartItemId,
+          cartItem.price,
+          quantity,
+          manager,
+        );
+      }
+
+      return this.getCartView(cart, manager);
+    });
   }
 
   async removeItem(
     customerId: number,
     itemId: number,
   ): Promise<{ cart: Cart; items: CartItemResponse[] }> {
-    const { cart, cartItem } = await this.getCartItem(customerId, itemId);
-    await this.updateCartItemQuantity(cartItem.cartItemId, cartItem.price, 0);
-
-    return this.getCartView(cart);
+    return this.editItem(customerId, itemId, 0);
   }
 
   async clearCart(customerId: number): Promise<{ items: never[]; subtotal: number }> {
-    const cart = await cartRepository.findByCustomerId(customerId);
+    await cartRepository.runInTransaction(async (manager) => {
+      const cart = await cartRepository.lockByCustomerId(customerId, manager);
 
-    if (cart) {
-      await cartRepository.clearCart(cart.cartId);
-    }
+      if (cart) {
+        await cartRepository.clearCart(cart.cartId, manager);
+      }
+    });
 
     return { items: [], subtotal: 0 };
+  }
+
+  /** Checkout calls this first, so the cart cannot change until its transaction ends. */
+  async lockCart(customerId: number, manager: EntityManager): Promise<Cart> {
+    const cart = await cartRepository.lockByCustomerId(customerId, manager);
+
+    if (!cart) {
+      throw AppError.notFound(CART_ERRORS.CART_NOT_FOUND);
+    }
+
+    return cart;
   }
 
   async getCartWithItemsByCustomerId(
@@ -75,51 +96,77 @@ export class CartService {
     return cartRepository.getCartWithItemsByCustomerId(customerId, manager);
   }
 
-  async clearCartLines(cartId: number, manager: EntityManager): Promise<number> {
-    return cartRepository.clearCart(cartId, manager);
+  /** True when at least one line had an old price. The line then holds the current one. */
+  async refreshChangedPrices(cartId: number, manager: EntityManager): Promise<boolean> {
+    const changed = await cartRepository.refreshChangedPrices(cartId, manager);
+
+    if (changed === null) {
+      throw AppError.badRequest(CART_ERRORS.LINE_TOTAL_TOO_LARGE);
+    }
+
+    return changed > 0;
   }
 
-  private async getCartView(cart: Cart): Promise<{ cart: Cart; items: CartItemResponse[] }> {
-    const items = await cartRepository.getCartItems(cart.cartId);
+  async clearCartLines(cartId: number, manager: EntityManager): Promise<void> {
+    await cartRepository.clearCart(cartId, manager);
+  }
+
+  private async lockOrCreateCart(customerId: number, manager: EntityManager): Promise<Cart> {
+    const cart = await cartRepository.lockByCustomerId(customerId, manager);
+
+    if (cart) {
+      return cart;
+    }
+
+    await cartRepository.insertCustomerCart(customerId, manager);
+
+    return this.lockCart(customerId, manager);
+  }
+
+  private async getCartView(
+    cart: Cart,
+    manager?: EntityManager,
+  ): Promise<{ cart: Cart; items: CartItemResponse[] }> {
+    const items = await cartRepository.getCartItems(cart.cartId, manager);
 
     return { cart, items };
   }
 
   private async getCartItem(
-    customerId: number,
+    cartId: number,
     itemId: number,
-  ): Promise<{ cart: Cart; cartItem: CartItem }> {
-    const cart = await cartRepository.getCartByCustomerIdWithItem(customerId, itemId);
-
-    if (!cart) {
-      throw AppError.notFound(CART_ERRORS.CART_NOT_FOUND);
-    }
-
-    const cartItem = cart.cartItems[0];
+    manager: EntityManager,
+  ): Promise<CartItem> {
+    const cartItem = await cartRepository.findCartItem(cartId, itemId, manager);
 
     if (!cartItem) {
       throw AppError.notFound(CART_ERRORS.ITEM_NOT_IN_CART);
     }
 
-    return { cart, cartItem };
+    return cartItem;
   }
 
-  private async addItemToCart(cartId: number, itemId: number, quantity: number): Promise<CartItem> {
-    const targetItem = await this.getItem(itemId);
-    const existingCartItems = await cartRepository.findItemsByCartId(cartId);
+  private async addItemToCart(
+    cartId: number,
+    itemId: number,
+    quantity: number,
+    manager: EntityManager,
+  ): Promise<void> {
+    const targetItem = await this.getItem(itemId, manager);
+    const existingCartItems = await cartRepository.findItemsByCartId(cartId, manager);
     this.checkItemsHaveSameRestaurant(existingCartItems, targetItem.restaurantId);
 
-    return this.addOrIncrementItem(cartId, targetItem, existingCartItems, quantity);
+    await this.addOrIncrementItem(cartId, targetItem, existingCartItems, quantity, manager);
   }
 
-  private async getItem(itemId: number): Promise<MenuItem> {
-    const item = await cartRepository.findItemById(itemId);
+  private async getItem(itemId: number, manager: EntityManager): Promise<MenuItem> {
+    const item = await cartRepository.findItemById(itemId, manager);
 
     if (!item) {
       throw AppError.notFound(RESTAURANT_ERRORS.ITEM_NOT_FOUND);
     }
 
-    if (!item.isAvailable) {
+    if (!isOrderable(item)) {
       throw AppError.conflict(CART_ERRORS.ITEM_UNAVAILABLE);
     }
 
@@ -136,50 +183,52 @@ export class CartService {
     }
   }
 
+  private checkLineTotal(price: string, quantity: number): void {
+    if (Number(toMoney(Number(price) * quantity)) > MAX_MONEY) {
+      throw AppError.badRequest(CART_ERRORS.LINE_TOTAL_TOO_LARGE);
+    }
+  }
+
   private async addOrIncrementItem(
     cartId: number,
     targetItem: MenuItem,
     existingCartItems: CartItem[],
     quantity: number,
-  ): Promise<CartItem> {
+    manager: EntityManager,
+  ): Promise<void> {
     const existingCartItem = existingCartItems.find(
-      (cartItem) => Number(cartItem.itemId) === targetItem.itemId,
+      (cartItem) => cartItem.itemId === targetItem.itemId,
     );
 
     if (existingCartItem) {
-      existingCartItem.quantity += quantity;
-      existingCartItem.totalPrice = this.lineTotal(
+      const total = existingCartItem.quantity + quantity;
+
+      if (total > CART_MAX_QUANTITY) {
+        throw AppError.badRequest(CART_ERRORS.QUANTITY_TOO_LARGE);
+      }
+
+      this.checkLineTotal(existingCartItem.price, total);
+      await cartRepository.updateItemQuantity(
+        existingCartItem.cartItemId,
         existingCartItem.price,
-        existingCartItem.quantity,
+        total,
+        manager,
       );
-      return cartRepository.saveItem(existingCartItem);
-    }
-
-    return cartRepository.insertItem({
-      cartId,
-      restaurantId: targetItem.restaurantId,
-      itemId: targetItem.itemId,
-      quantity,
-      price: targetItem.price,
-      totalPrice: this.lineTotal(targetItem.price, quantity),
-    });
-  }
-
-  private lineTotal(price: string, quantity: number): string {
-    return toMoney(Number(price) * quantity);
-  }
-
-  private async updateCartItemQuantity(
-    cartItemId: number,
-    price: string,
-    quantity: number,
-  ): Promise<void> {
-    if (quantity === 0) {
-      await cartRepository.removeItem(cartItemId);
       return;
     }
 
-    await cartRepository.updateItemQuantity(cartItemId, price, quantity);
+    this.checkLineTotal(targetItem.price, quantity);
+    await cartRepository.insertItem(
+      {
+        cartId,
+        restaurantId: targetItem.restaurantId,
+        itemId: targetItem.itemId,
+        quantity,
+        price: targetItem.price,
+        totalPrice: toMoney(Number(targetItem.price) * quantity),
+      },
+      manager,
+    );
   }
 }
 

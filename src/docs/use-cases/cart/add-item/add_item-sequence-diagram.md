@@ -7,7 +7,7 @@ sequenceDiagram
     participant Cart as Cart Service
     participant Store as Cart Repository
 
-    Client->>API: POST /cart/items { itemId }<br/>[Header: Authorization: Bearer]
+    Client->>API: POST /cart/items { itemId, quantity }<br/>[Header: Authorization: Bearer]
     API->>Auth: verify access token and load active customer
 
     alt access token missing or invalid
@@ -17,15 +17,18 @@ sequenceDiagram
         Auth-->>API: 403 Forbidden
         API-->>Client: 403 Forbidden
     else valid customer
-        API->>Cart: addItem(customerId, itemId)
-        Cart->>Store: findByCustomerId(customerId)
-        Store-->>Cart: cart or null
+        API->>Cart: addItem(customerId, itemId, quantity)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Store-->>Cart: locked cart or null
 
         alt no cart
             Cart->>Store: insertCustomerCart(customerId)
-            Store-->>Cart: cart
+            Cart->>Store: lockByCustomerId(customerId)
+            Store-->>Cart: locked cart
         end
 
+        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99 or a line total over 99,999,999.99: 400
         Cart->>Store: add or increment line
         Cart->>Store: getCartItems(cartId)
         Store-->>Cart: lines

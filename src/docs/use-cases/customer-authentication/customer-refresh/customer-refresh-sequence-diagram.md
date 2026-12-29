@@ -17,11 +17,12 @@ sequenceDiagram
         API-->>App: 401 Unauthorized
     else Valid JWT
         Auth->>Refresh: consumeRefreshToken(refreshToken)
+        Refresh->>Refresh: Set revoked_at in one UPDATE where hash matches, not revoked, not expired
 
-        alt Hash missing or already revoked
+        alt No row changed (missing, expired, or already used)
             Refresh-->>Auth: 401 Unauthorized
             Auth-->>API: 401 Unauthorized
-        else Token consumed
+        else One row changed (token consumed)
             Auth->>Customers: getActiveCustomer({ userId })
 
             alt Missing, deactivated, or unverified

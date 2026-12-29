@@ -11,3 +11,4 @@ process.env.DATABASE_PASSWORD ??= 'food_delivery';
 process.env.DATABASE_NAME ??= 'food_delivery';
 process.env.JWT_ACCESS_SECRET ??= 'test_access_secret_must_be_32_chars';
 process.env.JWT_REFRESH_SECRET ??= 'test_refresh_secret_must_be_32_chars';
+process.env.DEVICE_ID_SECRET ??= 'test_device_id_secret_must_be_32_chars';

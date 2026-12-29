@@ -6,6 +6,7 @@ export { DASHBOARD_ERRORS } from './dashboard.messages';
 export { ORDER_ERRORS } from './order.messages';
 export { RATING_ERRORS } from './rating.messages';
 export { PAYMENT_METHOD_ERRORS } from './payment-method.messages';
+export { REQUEST_ERRORS } from './request.messages';
 export { RESTAURANT_ERRORS } from './restaurant.messages';
 
 

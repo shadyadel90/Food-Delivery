@@ -1,0 +1,32 @@
+dashboard.findOrdersForTransactionReport — EXPLAIN (ANALYZE, BUFFERS), forced index plan
+source:     src/repositories/dashboard.repository.ts:findOrdersForTransactionReport
+purpose:    evidence for the 1500ms budget tier — SET enable_seqscan = off
+captured:   2026-11-27
+database:   food_delivery_perf (6,400,000 orders)
+
+Gather Merge  (cost=246699.03..322400.44 rows=648824 width=58) (actual time=13680.793..14462.315 rows=770933 loops=1)
+  Workers Planned: 2
+  Workers Launched: 2
+  Buffers: shared hit=6540 read=140597, temp read=6926 written=6946
+  ->  Sort  (cost=245699.00..246510.03 rows=324412 width=58) (actual time=13537.170..13725.200 rows=256978 loops=3)
+        Sort Key: (COALESCE(placed_at, created_at)), order_id
+        Sort Method: external merge  Disk: 18520kB
+        Buffers: shared hit=6540 read=140597, temp read=6926 written=6946
+        Worker 0:  Sort Method: external merge  Disk: 18360kB
+        Worker 1:  Sort Method: external merge  Disk: 18528kB
+        ->  Parallel Bitmap Heap Scan on "order"  (cost=30337.08..203805.69 rows=324412 width=58) (actual time=1914.091..12664.220 rows=256978 loops=3)
+              Recheck Cond: ((COALESCE(placed_at, created_at) >= '2026-10-28 17:26:24.093'::timestamp without time zone) AND (COALESCE(placed_at, created_at) < '2026-11-27 17:26:24.099'::timestamp without time zone))
+              Rows Removed by Index Recheck: 1310272
+              Heap Blocks: exact=14235 lossy=33089
+              Buffers: shared hit=6512 read=140597
+              ->  Bitmap Index Scan on "IDX_order_placed_effective"  (cost=0.00..30142.44 rows=778588 width=0) (actual time=1923.425..1923.513 rows=770933 loops=1)
+                    Index Cond: ((COALESCE(placed_at, created_at) >= '2026-10-28 17:26:24.093'::timestamp without time zone) AND (COALESCE(placed_at, created_at) < '2026-11-27 17:26:24.099'::timestamp without time zone))
+                    Buffers: shared hit=5511
+Planning:
+  Buffers: shared hit=232
+Planning Time: 37.958 ms
+JIT:
+  Functions: 12
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 22.708 ms, Inlining 0.000 ms, Optimization 18.133 ms, Emission 273.838 ms, Total 314.679 ms
+Execution Time: 16516.893 ms

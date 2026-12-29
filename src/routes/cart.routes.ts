@@ -55,11 +55,19 @@ registry.registerPath({
       description: 'Item added',
       content: { 'application/json': { schema: successResponse(CartResponseDto) } },
     },
-    400: { description: 'Invalid request', ...errorContent },
+    400: {
+      description:
+        'Invalid request, or the cart would hold more than 99 of the item or more than 99999999.99 for it. The cart stays as it was',
+      ...errorContent,
+    },
     401: { description: 'Authentication required', ...errorContent },
     403: { description: 'Account is deactivated or phone is not verified', ...errorContent },
     404: { description: 'Item not found', ...errorContent },
-    409: { description: 'Item is unavailable or the cart holds another restaurant', ...errorContent },
+    409: {
+      description:
+        'Item is unavailable, its menu or all its categories are disabled, or the cart holds another restaurant',
+      ...errorContent,
+    },
   },
 });
 
@@ -88,7 +96,11 @@ registry.registerPath({
       description: 'Cart item updated',
       content: { 'application/json': { schema: successResponse(CartResponseDto) } },
     },
-    400: { description: 'Invalid request', ...errorContent },
+    400: {
+      description:
+        'Invalid request, a quantity over 99, or a total over 99999999.99 for the item. The cart stays as it was',
+      ...errorContent,
+    },
     401: { description: 'Authentication required', ...errorContent },
     403: { description: 'Account is deactivated or phone is not verified', ...errorContent },
     404: { description: 'Cart or item not found', ...errorContent },

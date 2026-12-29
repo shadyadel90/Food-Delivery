@@ -53,7 +53,7 @@ registry.registerPath({
   tags: ['Order'],
   summary: 'Place order',
   description:
-    'Places an order from the authenticated customer cart. Requires a customer Bearer access token.',
+    'Places an order from the authenticated customer cart. The restaurant must be open; a busy, paused, or closed restaurant returns 409 and nothing is written. If the restaurant changed the price of a dish in the cart, the answer is 409, no order is made, and the cart is updated to the current price. Requires a customer Bearer access token.',
   security: CUSTOMER_BEARER_SECURITY,
   request: {
     body: {
@@ -67,7 +67,8 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(OrderDetailsResponseDto) } },
     },
     400: {
-      description: 'Empty cart or invalid request body',
+      description:
+        'Empty cart, invalid request body, a dish that is unavailable or whose menu or all categories are disabled, or a total over 99999999.99 for one dish or for the order. The cart stays as it was',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     401: {
@@ -79,11 +80,12 @@ registry.registerPath({
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     404: {
-      description: 'Address, payment method, or restaurant not found',
+      description: 'Address, payment method, or active restaurant not found',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     409: {
-      description: 'Cart changed or was already ordered',
+      description: 
+        'Restaurant is not open, a price changed since the dish was added, or the cart changed or was already ordered. After a price change the cart holds the current prices, so the order can be sent again',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
   },

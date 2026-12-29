@@ -24,6 +24,12 @@ import { Transaction } from './transaction.entity';
 @Index(['customer', 'createdAt'])
 @Index(['status', 'createdAt'])
 @Index(['restaurantId', 'createdAt'])
+// Expression indexes on COALESCE(...) — TypeORM cannot express these, so the
+// DDL lives in migration AddOrderWindowExpressionIndexes and `synchronize: false`
+// stops schema compare from dropping them. Guarded by pnpm perf:explain;
+// rationale: scripts/perf/diagnosis.md.
+@Index('IDX_order_placed_effective', { synchronize: false })
+@Index('IDX_order_cancelled_effective', { synchronize: false })
 export class Order {
   @PrimaryGeneratedColumn({ name: 'order_id', type: 'int' })
   orderId: number;
@@ -67,7 +73,15 @@ export class Order {
   @Column({
     type: 'enum',
     enum: OrderStatus,
-    enumName: 'order_status_enum',
+    // Deliberately no `enumName`, even though order-tracking shares the type.
+    // TypeORM's column reader reports enumName as undefined when the DB type
+    // equals its auto-built default (<table>_<column>_enum = order_status_enum
+    // here), so declaring it explicitly made findChangedColumns flag `status`
+    // as changed on every compare — and updateExistColumns →
+    // dropColumnCompositeIndices then silently dropped
+    // IDX_order_cancelled_effective from migration:generate output (no
+    // synchronize:false exemption on that path). The type name is unchanged:
+    // TypeORM builds "order_status_enum" by default. Rationale: scripts/perf/diagnosis.md.
     nullable: true,
   })
   status: OrderStatus;

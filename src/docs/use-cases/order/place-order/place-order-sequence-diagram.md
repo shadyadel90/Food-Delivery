@@ -35,13 +35,16 @@ sequenceDiagram
             API-->>Customer: 400 Bad Request
         else Cart items valid
             Note over Chain,Rest: 2. RestaurantHandler
-            Chain->>Rest: getActiveRestaurantById(restaurantId)
-            Rest-->>Chain: restaurant
+            Chain->>Rest: getRestaurantAcceptingOrders(restaurantId)
+            Rest-->>Chain: restaurant or error
 
             alt Restaurant not found or inactive
                 Chain-->>API: 404 Not Found (RESTAURANT_NOT_FOUND)
                 API-->>Customer: 404 Not Found
-            else Restaurant is active
+            else Restaurant status is busy, pause, or closed
+                Chain-->>API: 409 Conflict (NOT_ACCEPTING_ORDERS)
+                API-->>Customer: 409 Conflict
+            else Restaurant is active and open
                 Note over Chain,Addr: 3. AddressHandler
                 Chain->>Addr: getCustomerAddressById(customerId, addressId)
                 Addr-->>Chain: address
@@ -51,7 +54,7 @@ sequenceDiagram
                     API-->>Customer: 404 Not Found
                 else Address is valid
                     Note over Chain,Pay: 4. PaymentMethodHandler
-                    Chain->>Pay: getActiveById(paymentMethodId)
+                    Chain->>Pay: getActivePaymentMethodById(paymentMethodId)
                     Pay-->>Chain: paymentMethod
 
                     alt Payment method not found or inactive
@@ -63,11 +66,19 @@ sequenceDiagram
                         Chain->>Chain: Build order item snapshot data
                         Chain-->>Orders: Populated PlaceOrderContext
 
-                        Note over Orders,DB: Write-Only Database Transaction
+                        Note over Orders,DB: One Database Transaction
                         Orders->>DB: BEGIN TRANSACTION (runInTransaction)
+                        Orders->>Cart: lockCart(customerId, manager)
+                        Cart->>DB: select cart for update
+                        Orders->>Cart: refreshChangedPrices(cartId, manager)
+                        Cart->>DB: update lines whose price differs from the menu
+                        Note over Orders,Cart: A line changed: commit the prices, write no order, 409 Conflict (PRICE_CHANGED)
+                        Note over Orders,Cart: A new line total over 99,999,999.99: roll back, 400 Bad Request (LINE_TOTAL_TOO_LARGE)
+                        Orders->>Cart: getCartWithItemsByCustomerId(customerId, manager)
+                        Note over Orders,Cart: Different from the lines checked: roll back, 409 Conflict (CART_CHANGED)
+                        Note over Orders: Order total over 99,999,999.99: roll back, 400 Bad Request (TOTAL_TOO_LARGE)
                         Orders->>Cart: clearCartLines(cartId, manager)
                         Cart->>DB: delete cart items
-                        Note over Orders,Cart: Fewer or more lines than priced: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)
                         DB-->>Orders: order (orderId)
                         Orders->>DB: insertOrderItems(orderId, orderItems)

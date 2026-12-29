@@ -1,0 +1,23 @@
+dashboard.aggregateOrderTotalsInPeriod — EXPLAIN (ANALYZE, BUFFERS)
+source:     src/repositories/dashboard.repository.ts:aggregateOrderTotalsInPeriod
+budget:     150ms
+why:        COUNT + SUM of order totals for a date window. Served by the same IDX_order_placed_effective Index Only Scan (total_amount is in the INCLUDE). Note: numeric SUM over the window makes this the heaviest aggregate — at 6.4M orders it sits on the 150ms line.
+captured:   2026-11-27T15:34:50.136Z
+database:   food_delivery_perf (6,400,000 orders)
+
+Finalize Aggregate  (cost=36382.87..36382.88 rows=1 width=40) (actual time=170.772..185.305 rows=1 loops=1)
+  Buffers: shared hit=217037
+  ->  Gather  (cost=36382.64..36382.85 rows=2 width=40) (actual time=170.523..185.285 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=217037
+        ->  Partial Aggregate  (cost=35382.64..35382.65 rows=1 width=40) (actual time=132.997..132.998 rows=1 loops=3)
+              Buffers: shared hit=217037
+              ->  Parallel Index Only Scan using "IDX_order_placed_effective" on "order"  (cost=0.56..33743.40 rows=327848 width=7) (actual time=0.059..89.044 rows=257673 loops=3)
+                    Index Cond: (((COALESCE(placed_at, created_at)) >= '2026-10-28 15:34:49.717'::timestamp without time zone) AND ((COALESCE(placed_at, created_at)) < '2026-11-27 15:34:49.717'::timestamp without time zone))
+                    Heap Fetches: 0
+                    Buffers: shared hit=217037
+Planning:
+  Buffers: shared hit=5
+Planning Time: 0.224 ms
+Execution Time: 185.391 ms

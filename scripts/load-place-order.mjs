@@ -1,3 +1,5 @@
+// New users are verified with the test code 123456, so the API must run with
+// OTP_TEST_CODE_ENABLED=true (and NODE_ENV other than production).
 const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:3000';
 const API_PREFIX = process.env.API_PREFIX ?? '/api/v1';
 const USERS = Number(process.env.USERS ?? 1000);
@@ -127,6 +129,14 @@ const registerAndVerify = async (index) => {
   const verified = await request('POST', '/customers/verify-phone', {
     body: { customerId, otp: OTP },
   });
+
+  if (verified.status === 400) {
+    throw new Error(
+      `verify ${phoneNumber} failed (400): the API refused code ${OTP}. ` +
+        'Start the API with OTP_TEST_CODE_ENABLED=true (not in production), then ' +
+        'delete the unverified load users or use a fresh database before running this again.',
+    );
+  }
 
   return requireOk(verified, 200, `verify ${phoneNumber}`).accessToken;
 };

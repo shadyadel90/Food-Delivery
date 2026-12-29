@@ -51,7 +51,15 @@ export class Restaurant {
   @Column({
     type: 'enum',
     enum: RestaurantStatus,
-    enumName: 'restaurant_status_enum',
+    // Deliberately no `enumName`: TypeORM's column reader reports enumName as
+    // undefined when the DB type equals its auto-built default
+    // (<table>_<column>_enum = restaurant_status_enum here), so declaring it
+    // explicitly made findChangedColumns flag `status` as changed on every
+    // compare — generating a spurious ALTER TYPE rebuild in every
+    // migration:generate output (and, for a column inside a composite index,
+    // silently dropping that index via dropColumnCompositeIndices). The type
+    // name is unchanged: TypeORM builds "restaurant_status_enum" by default.
+    // Same trap as Order.status — see scripts/perf/diagnosis.md.
   })
   status: RestaurantStatus;
 

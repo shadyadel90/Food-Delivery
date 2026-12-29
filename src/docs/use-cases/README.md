@@ -1,6 +1,11 @@
 # Use cases
 
-Customer authentication, profile, cart, checkout, order, restaurant order history, restaurant management, payment method, and address flows for the Food Delivery API. Diagrams are Mermaid and render on GitHub, in VS Code/Cursor preview, and on any Markdown viewer with Mermaid support.
+Customer authentication, profile, cart, checkout, order, restaurant order history, restaurant management, restaurant browsing, payment method, and address flows for the Food Delivery API. Diagrams are Mermaid and render on GitHub, in VS Code/Cursor preview, and on any Markdown viewer with Mermaid support.
+
+## API-wide notes
+
+- **OpenAPI / Swagger docs:** `GET /api/v1/docs` and `GET /api/v1/docs.json` are only enabled when `NODE_ENV` is not `production`. In `production`, both paths return **404**.
+- **Rate limiting:** Routes under `API_PREFIX` (excluding `/health`, `/health/*`, and non-production `/docs` paths) enforce rate limits and return **429 Too Many Requests** when exceeded. General requests are bucketed per authenticated user (or signed `fd_did` device cookie / passive device fingerprint for guests) alongside a per-IP network safety limit. Customer, restaurant, and platform admin auth routes apply additional stricter per-device, per-account+IP, and per-IP limits. Rate limiting is disabled when `NODE_ENV=test`.
 
 ## Cart
 
@@ -18,7 +23,7 @@ Cart endpoints use a customer Bearer access token. The cart is loaded by `custom
 
 ### Add item
 
-`POST /cart/items` — get or create the customer cart, reject mixed-restaurant carts, then add or increment the item.
+`POST /cart/items` — get or create the customer cart, reject mixed-restaurant carts, dishes customers cannot see and more than 99 of one dish, then add or increment the item.
 
 #### Flowchart
 
@@ -28,17 +33,26 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> ValidateInput{Valid itemId?}
+    Active -- Yes --> ValidateInput{Valid itemId and quantity 1 to 99?}
 
     ValidateInput -- Invalid --> Res400[Return 400 Bad Request]
-    ValidateInput -- Valid --> LoadCart[(Get or create cart by customerId)]
+    ValidateInput -- Valid --> LoadCart[(Get or create cart and lock its row)]
 
-    LoadCart --> CheckRestMatch{Cart has items from different restaurant?}
+    LoadCart --> CheckDish{Dish exists?}
+    CheckDish -- No --> Res404[Return 404 Item not found]
+    CheckDish -- Yes --> CheckVisible{Dish available, menu enabled and a category active?}
+    CheckVisible -- No --> Res409[Return 409 Item is unavailable]
+    CheckVisible -- Yes --> CheckRestMatch{Cart has items from different restaurant?}
     CheckRestMatch -- Yes --> ResError[Throw restaurant conflict]
     CheckRestMatch -- No --> CheckItemInCart{Item already in cart?}
 
-    CheckItemInCart -- Yes --> IncrQty[Increment item quantity]
-    CheckItemInCart -- No --> PushItem[Insert new cart line]
+    CheckItemInCart -- Yes --> CheckMax{New quantity over 99?}
+    CheckMax -- Yes --> Res400Max[Return 400 At most 99 of one item]
+    CheckMax -- No --> CheckTotal{Line total over 99,999,999.99?}
+    CheckItemInCart -- No --> CheckTotal
+    CheckTotal -- Yes --> Res400Total[Return 400 Line total too large]
+    CheckTotal -- No, item in cart --> IncrQty[Increment item quantity]
+    CheckTotal -- No, new item --> PushItem[Insert new cart line]
 
     IncrQty --> BuildResponse[Load lines + compute subtotal]
     PushItem --> BuildResponse
@@ -56,7 +70,7 @@ sequenceDiagram
     participant Cart as Cart Service
     participant Store as Cart Repository
 
-    Client->>API: POST /cart/items { itemId }<br/>[Header: Authorization: Bearer]
+    Client->>API: POST /cart/items { itemId, quantity }<br/>[Header: Authorization: Bearer]
     API->>Auth: verify access token and load active customer
 
     alt access token missing or invalid
@@ -66,15 +80,18 @@ sequenceDiagram
         Auth-->>API: 403 Forbidden
         API-->>Client: 403 Forbidden
     else valid customer
-        API->>Cart: addItem(customerId, itemId)
-        Cart->>Store: findByCustomerId(customerId)
-        Store-->>Cart: cart or null
+        API->>Cart: addItem(customerId, itemId, quantity)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Store-->>Cart: locked cart or null
 
         alt no cart
             Cart->>Store: insertCustomerCart(customerId)
-            Store-->>Cart: cart
+            Cart->>Store: lockByCustomerId(customerId)
+            Store-->>Cart: locked cart
         end
 
+        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99 or a line total over 99,999,999.99: 400
         Cart->>Store: add or increment line
         Cart->>Store: getCartItems(cartId)
         Store-->>Cart: lines
@@ -146,7 +163,7 @@ sequenceDiagram
 
 ### Edit item
 
-`PATCH /cart/items/:itemId` — set quantity; `quantity == 0` removes the line.
+`PATCH /cart/items/:itemId` — set quantity from 0 to 99; `quantity == 0` removes the line.
 
 #### Flowchart
 
@@ -156,10 +173,10 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> ValidateInput{Valid quantity >= 0?}
+    Active -- Yes --> ValidateInput{Quantity from 0 to 99?}
 
     ValidateInput -- Invalid --> Res400[Return 400 Bad Request]
-    ValidateInput -- Valid --> LoadCart[(Fetch cart line by customerId + itemId)]
+    ValidateInput -- Valid --> LoadCart[(Lock cart, then fetch the line by itemId)]
 
     LoadCart --> CartFound{Cart exists?}
     CartFound -- No --> Res404Cart[Return 404 Cart not found]
@@ -168,7 +185,9 @@ flowchart TD
     CheckItem -- Yes --> CheckZero{quantity == 0?}
 
     CheckZero -- Yes --> FilterOut[Remove cart line]
-    CheckZero -- No --> UpdateQty[Set line quantity]
+    CheckZero -- No --> CheckTotal{Line total over 99,999,999.99?}
+    CheckTotal -- Yes --> Res400Total[Return 400 Line total too large]
+    CheckTotal -- No --> UpdateQty[Set line quantity]
 
     FilterOut --> BuildResponse[Load lines + compute subtotal]
     UpdateQty --> BuildResponse
@@ -197,7 +216,9 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: editItem(customerId, itemId, quantity)
-        Cart->>Store: getCartByCustomerIdWithItem(customerId, itemId)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Cart->>Store: findCartItem(cartId, itemId)
         Store-->>Cart: cart + line or missing
 
         alt cart not found
@@ -211,6 +232,9 @@ sequenceDiagram
             Cart->>Store: getCartItems(cartId)
             Cart-->>API: cart + lines
             API-->>Client: 200 OK { cart }
+        else line total over 99,999,999.99
+            Cart-->>API: 400 Line total too large
+            API-->>Client: 400 Bad Request
         else quantity greater than 0
             Cart->>Store: updateItemQuantity(cartItemId, quantity)
             Cart->>Store: getCartItems(cartId)
@@ -270,7 +294,9 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: removeItem(customerId, itemId)
-        Cart->>Store: getCartByCustomerIdWithItem(customerId, itemId)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Cart->>Store: findCartItem(cartId, itemId)
         Store-->>Cart: cart + line or missing
 
         alt cart not found
@@ -302,7 +328,7 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> LoadCart[(Fetch cart by customerId)]
+    Active -- Yes --> LoadCart[(Lock cart by customerId)]
 
     LoadCart --> CartFound{Cart exists?}
     CartFound -- No --> Res200Empty([Return 200 OK empty cart])
@@ -332,7 +358,7 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: clearCart(customerId)
-        Cart->>Store: findByCustomerId(customerId)
+        Cart->>Store: lockByCustomerId(customerId)
         Store-->>Cart: cart or null
 
         alt cart exists
@@ -429,7 +455,7 @@ sequenceDiagram
 
 ### Verify phone
 
-`POST /customers/verify-phone` — check the latest unused OTP, set `user.phone_verified = true`, and return an access + refresh session. Already verified is **409**. Too many attempts is **429**.
+`POST /customers/verify-phone` — check the latest unused OTP, set `user.phone_verified = true`, and return an access + refresh session. Already verified is **409**. A code allows five guesses; after that it is **429**. If several requests send the same code at once, one passes and the others are refused.
 
 #### Flowchart
 
@@ -444,20 +470,24 @@ flowchart TD
     CustomerExists -- Yes --> AlreadyVerified{Phone already verified?}
     AlreadyVerified -- Yes --> Res409[Return 409 Conflict]
 
-    AlreadyVerified -- No --> LoadOTP[(Fetch latest unused OTP)]
+    AlreadyVerified -- No --> DevBypass{OTP_TEST_CODE_ENABLED is on, not production, and code is 123456?}
+    DevBypass -- Yes --> MarkVerified
+    DevBypass -- No --> LoadOTP[(Fetch latest unused OTP)]
     LoadOTP --> CheckOTPExists{OTP exists and not expired?}
     CheckOTPExists -- No --> Res400Expired[Return 400 Bad Request: Request a new code]
 
-    CheckOTPExists -- Yes --> CheckAttempts{Attempts remaining?}
-    CheckAttempts -- No --> InvalidateOTP[(Mark OTP used)]
-    InvalidateOTP --> Res429[Return 429 Too Many Requests]
+    CheckOTPExists -- Yes --> ClaimAttempt[(Count one attempt if fewer than 5, in one update)]
+    ClaimAttempt --> Claimed{Attempt counted?}
+    Claimed -- No, 5 guesses made --> Res429[Return 429 Too Many Requests]
+    Claimed -- No, used or expired meanwhile --> Res400Expired
 
-    CheckAttempts -- Yes --> CheckCodeMatch{Code matches?}
-    CheckCodeMatch -- No --> IncreaseAttempts[(Increase failed attempts)]
-    IncreaseAttempts --> Res400Wrong[Return 400 Bad Request: Incorrect verification code]
+    Claimed -- Yes --> CheckCodeMatch{Code matches?}
+    CheckCodeMatch -- No --> Res400Wrong[Return 400 Bad Request: Incorrect verification code]
 
-    CheckCodeMatch -- Yes --> MarkUsed[(Mark OTP used)]
-    MarkUsed --> MarkVerified[(Set user.phoneVerified true)]
+    CheckCodeMatch -- Yes --> MarkUsed[(Mark OTP used if still unused, in one update)]
+    MarkUsed --> FirstToUse{Marked by this request?}
+    FirstToUse -- No --> Res400Expired
+    FirstToUse -- Yes --> MarkVerified[(Set user.phoneVerified true)]
     MarkVerified --> CreateCart[(Create customer cart)]
     CreateCart --> IssueSession[(Sign access + refresh tokens)]
     IssueSession --> Res200([Return 200 OK + session])
@@ -490,7 +520,7 @@ sequenceDiagram
     else Unverified customer
         Auth->>OTP: verifyOtp(userId, otp)
 
-        alt Missing or expired code
+        alt Missing, expired, or just used code
             OTP-->>Auth: 400 Request a new code
             Auth-->>API: 400 Bad Request
         else Too many attempts
@@ -701,7 +731,7 @@ flowchart TD
     Eligible -- No --> Res400Code[Return 400 Bad Request: Incorrect verification code]
 
     Eligible -- Yes --> VerifyOtp{Latest unused code valid?}
-    VerifyOtp -- Missing or expired --> Res400New[Return 400 Bad Request: Request a new code]
+    VerifyOtp -- Missing, expired, or just used --> Res400New[Return 400 Bad Request: Request a new code]
     VerifyOtp -- Too many attempts --> Res429[Return 429 Too Many Requests]
     VerifyOtp -- Incorrect --> Res400Code
 
@@ -733,7 +763,7 @@ sequenceDiagram
     else Active verified customer
         Auth->>OTP: verifyOtp(userId, otp)
 
-        alt Missing or expired code
+        alt Missing, expired, or just used code
             OTP-->>Auth: 400 Request a new code
             Auth-->>API: 400 Bad Request
         else Too many attempts
@@ -757,7 +787,7 @@ sequenceDiagram
 
 ### Refresh
 
-`POST /customers/refresh` — revoke the current refresh token and issue a new access + refresh pair. An invalid or already-used refresh token is **401**.
+`POST /customers/refresh` — revoke the current refresh token and issue a new access + refresh pair. An invalid or already-used refresh token is **401**. When the same token arrives twice at once, one request gets the new session and the other gets **401**.
 
 #### Flowchart
 
@@ -768,8 +798,8 @@ flowchart TD
     CheckInput -- Yes --> VerifyJwt{Refresh JWT valid?}
     VerifyJwt -- No --> Res401[Return 401 Unauthorized]
 
-    VerifyJwt -- Yes --> Consume[(Revoke stored refresh token hash)]
-    Consume --> TokenFound{Token exists and not expired?}
+    VerifyJwt -- Yes --> Consume[(Revoke stored token in one UPDATE: hash matches, not revoked, not expired)]
+    Consume --> TokenFound{Did a row change?}
     TokenFound -- No --> Res401
 
     TokenFound -- Yes --> LoadCustomer[(Load active verified customer by userId)]
@@ -801,11 +831,12 @@ sequenceDiagram
         API-->>App: 401 Unauthorized
     else Valid JWT
         Auth->>Refresh: consumeRefreshToken(refreshToken)
+        Refresh->>Refresh: Set revoked_at in one UPDATE where hash matches, not revoked, not expired
 
-        alt Hash missing or already revoked
+        alt No row changed (missing, expired, or already used)
             Refresh-->>Auth: 401 Unauthorized
             Auth-->>API: 401 Unauthorized
-        else Token consumed
+        else One row changed (token consumed)
             Auth->>Customers: getActiveCustomer({ userId })
 
             alt Missing, deactivated, or unverified
@@ -835,11 +866,8 @@ flowchart TD
     CheckInput -- Yes --> VerifyJwt{Refresh JWT valid?}
     VerifyJwt -- No --> Res401[Return 401 Unauthorized]
 
-    VerifyJwt -- Yes --> Lookup[(Load stored refresh token hash)]
-    Lookup --> Active{Token active and owned by this user?}
-    Active -- No --> Res200([Return 200 OK: already signed out])
-    Active -- Yes --> Revoke[(Set revoked_at)]
-    Revoke --> Res200
+    VerifyJwt -- Yes --> Revoke[(Set revoked_at in one UPDATE: hash and user match, not revoked, not expired)]
+    Revoke --> Res200([Return 200 OK, whether or not a row changed])
 ```
 
 #### Sequence
@@ -863,12 +891,8 @@ sequenceDiagram
         API-->>App: 401 Unauthorized
     else Valid JWT
         Auth->>Refresh: revokePresentedToken(userId, refreshToken)
-
-        alt Hash missing, expired, revoked, or owned by someone else
-            Refresh-->>Auth: no change
-        else Active token for this user
-            Refresh->>Refresh: Set revoked_at
-        end
+        Refresh->>Refresh: Set revoked_at in one UPDATE where hash and user match, not revoked, not expired
+        Note over Refresh: No row changes for a missing, expired, revoked, or foreign token
 
         Auth-->>API: done
         API-->>App: 200 OK Logged out
@@ -1187,7 +1211,7 @@ A customer cancels only a pending order. A restaurant cancels a pending or confi
 
 ### Rate delivered order
 
-`POST /customers/orders/:orderId/rating` — creates one rating after delivery. The lookup is for that customer. An existing rating returns **409** and is not updated.
+`POST /customers/orders/:orderId/rating` — creates one rating after delivery and recalculates the restaurant's average (two decimals) from all its ratings, in one transaction. The lookup is for that customer. An existing rating returns **409** and is not updated.
 
 ### Cancel restaurant order
 
@@ -1272,7 +1296,7 @@ sequenceDiagram
 
 ### Place order
 
-`POST /orders` — validate customer identity and payload, run the Place Order Chain of Responsibility (CartHandler, RestaurantHandler, AddressHandler, PaymentMethodHandler, OrderCalculationHandler), then persist order, items, tracking, payment transaction, and clear cart lines inside an atomic write transaction.
+`POST /orders` — validate customer identity and payload, run the Place Order Chain of Responsibility (CartHandler, RestaurantHandler, AddressHandler, PaymentMethodHandler, OrderCalculationHandler), then lock the cart, compare prices and lines again, and write the order, items, tracking and payment in the same transaction. If a price changed, the answer is **409**, no order is made and the cart holds the current prices. A restaurant whose `status` is `busy`, `pause`, or `closed` is **409** and nothing is written.
 
 #### Flowchart
 
@@ -1290,13 +1314,15 @@ flowchart TD
         F --> H1[1. CartHandler: Load customer cart]
         H1 --> H1_Check{Cart exists and has items?}
         H1_Check -- No --> H1_Err[Return 400 Empty cart]
-        H1_Check -- Yes --> H1_Avail{All items available?}
+        H1_Check -- Yes --> H1_Avail{Every dish available, menu enabled and a category active?}
         H1_Avail -- No --> H1_AvailErr[Return 400 Items unavailable]
         H1_Avail -- Yes --> H2[2. RestaurantHandler: Validate restaurant]
 
         H2 --> H2_Check{Restaurant exists and active?}
         H2_Check -- No --> H2_Err[Return 404 Restaurant not found]
-        H2_Check -- Yes --> H3[3. AddressHandler: Validate address]
+        H2_Check -- Yes --> H2_Open{Restaurant status is open?}
+        H2_Open -- No --> H2_OpenErr[Return 409 Not accepting orders]
+        H2_Open -- Yes --> H3[3. AddressHandler: Validate address]
 
         H3 --> H3_Check{Customer address exists?}
         H3_Check -- No --> H3_Err[Return 404 Address not found]
@@ -1309,12 +1335,20 @@ flowchart TD
 
     H5 --> TX[Begin Database Transaction]
 
-    subgraph Persistence [Write-Only Transaction]
-        TX --> W1[Insert Order with PENDING status & address snapshot]
-        W1 --> W2[Insert Order Items snapshot records]
-        W2 --> W3[Insert initial OrderTracking record PENDING]
-        W3 --> W4[Insert Payment Transaction PENDING with idempotency key]
-        W4 --> W5[Clear cart lines]
+    subgraph Persistence [One Transaction]
+        TX --> L1[Lock the cart row]
+        L1 --> L2{Any price different from the menu?}
+        L2 -- Yes, and a new line total is over 99,999,999.99 --> L2_Max[Roll back, return 400 Line total too large]
+        L2 -- Yes --> L2_Err[Save current prices in the cart, return 409 Price changed]
+        L2 -- No --> L3{Same lines as the ones checked?}
+        L3 -- No --> L3_Err[Roll back, return 409 Cart changed or already ordered]
+        L3 -- Yes --> L4{Order total over 99,999,999.99?}
+        L4 -- Yes --> L4_Err[Roll back, return 400 Order total too large]
+        L4 -- No --> W1[Clear cart lines]
+        W1 --> W2[Insert Order with PENDING status & address snapshot]
+        W2 --> W3[Insert Order Items snapshot records]
+        W3 --> W4[Insert initial OrderTracking record PENDING]
+        W4 --> W5[Insert Payment Transaction PENDING with idempotency key]
         W5 --> W6[Commit Database Transaction]
     end
 
@@ -1360,13 +1394,16 @@ sequenceDiagram
             API-->>Customer: 400 Bad Request
         else Cart items valid
             Note over Chain,Rest: 2. RestaurantHandler
-            Chain->>Rest: getActiveRestaurantById(restaurantId)
-            Rest-->>Chain: restaurant
+            Chain->>Rest: getRestaurantAcceptingOrders(restaurantId)
+            Rest-->>Chain: restaurant or error
 
             alt Restaurant not found or inactive
                 Chain-->>API: 404 Not Found (RESTAURANT_NOT_FOUND)
                 API-->>Customer: 404 Not Found
-            else Restaurant is active
+            else Restaurant status is busy, pause, or closed
+                Chain-->>API: 409 Conflict (NOT_ACCEPTING_ORDERS)
+                API-->>Customer: 409 Conflict
+            else Restaurant is active and open
                 Note over Chain,Addr: 3. AddressHandler
                 Chain->>Addr: getCustomerAddressById(customerId, addressId)
                 Addr-->>Chain: address
@@ -1376,7 +1413,7 @@ sequenceDiagram
                     API-->>Customer: 404 Not Found
                 else Address is valid
                     Note over Chain,Pay: 4. PaymentMethodHandler
-                    Chain->>Pay: getActiveById(paymentMethodId)
+                    Chain->>Pay: getActivePaymentMethodById(paymentMethodId)
                     Pay-->>Chain: paymentMethod
 
                     alt Payment method not found or inactive
@@ -1388,11 +1425,19 @@ sequenceDiagram
                         Chain->>Chain: Build order item snapshot data
                         Chain-->>Orders: Populated PlaceOrderContext
 
-                        Note over Orders,DB: Write-Only Database Transaction
+                        Note over Orders,DB: One Database Transaction
                         Orders->>DB: BEGIN TRANSACTION (runInTransaction)
+                        Orders->>Cart: lockCart(customerId, manager)
+                        Cart->>DB: select cart for update
+                        Orders->>Cart: refreshChangedPrices(cartId, manager)
+                        Cart->>DB: update lines whose price differs from the menu
+                        Note over Orders,Cart: A line changed: commit the prices, write no order, 409 Conflict (PRICE_CHANGED)
+                        Note over Orders,Cart: A new line total over 99,999,999.99: roll back, 400 Bad Request (LINE_TOTAL_TOO_LARGE)
+                        Orders->>Cart: getCartWithItemsByCustomerId(customerId, manager)
+                        Note over Orders,Cart: Different from the lines checked: roll back, 409 Conflict (CART_CHANGED)
+                        Note over Orders: Order total over 99,999,999.99: roll back, 400 Bad Request (TOTAL_TOO_LARGE)
                         Orders->>Cart: clearCartLines(cartId, manager)
                         Cart->>DB: delete cart items
-                        Note over Orders,Cart: Fewer or more lines than priced: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)
                         DB-->>Orders: order (orderId)
                         Orders->>DB: insertOrderItems(orderId, orderItems)
@@ -2045,7 +2090,7 @@ sequenceDiagram
 
 ## Restaurant
 
-A restaurant admin reads and changes the restaurant they own with a restaurant-admin Bearer access token. Another admin's restaurant is **403**. An unknown restaurant is **404**. `status` (`open`, `busy`, `pause`, `closed`) is separate from `isActive`. View, update, enable, and disable do not change `status`.
+A restaurant admin reads and changes the restaurant they own with a restaurant-admin Bearer access token. Another admin's restaurant is **403**. An unknown restaurant is **404**. `status` (`open`, `busy`, `pause`, `closed`) is separate from `isActive`. View, update, enable, and disable do not change `status`; [set restaurant status](#set-restaurant-status) does.
 
 | Use case | Endpoint | Flowchart | Sequence |
 |---|---|---|---|
@@ -2067,6 +2112,7 @@ A restaurant admin reads and changes the restaurant they own with a restaurant-a
 | [Update restaurant](#update-restaurant) | `PATCH /restaurants/:restaurantId` | [flowchart](./restaurant/update/update-restaurant-flowchart.md) | [sequence](./restaurant/update/update-restaurant-sequence-diagram.md) |
 | [Enable restaurant](#enable-restaurant) | `POST /restaurants/:restaurantId/enable` | [flowchart](./restaurant/enable/enable-restaurant-flowchart.md) | [sequence](./restaurant/enable/enable-restaurant-sequence-diagram.md) |
 | [Disable restaurant](#disable-restaurant) | `POST /restaurants/:restaurantId/disable` | [flowchart](./restaurant/disable/disable-restaurant-flowchart.md) | [sequence](./restaurant/disable/disable-restaurant-sequence-diagram.md) |
+| [Set restaurant status](#set-restaurant-status) | `PATCH /restaurants/:restaurantId/status` | [flowchart](./restaurant/set-status/set-restaurant-status-flowchart.md) | [sequence](./restaurant/set-status/set-restaurant-status-sequence-diagram.md) |
 
 ---
 
@@ -3272,6 +3318,75 @@ sequenceDiagram
 
 ---
 
+### Set restaurant status
+
+`PATCH /restaurants/:restaurantId/status` — set `status` to `open`, `busy`, `pause`, or `closed` for the restaurant owned by the authenticated admin. A new restaurant starts `closed`, so this is how its owner opens it. Customers can place orders only while `status` is `open`. `isActive` stays as it is. Sending the current status returns **200** and is not written again. A missing or non-admin token is **401**. An invalid id or status is **400**.
+
+#### Flowchart
+
+```mermaid
+flowchart TD
+    Start(["PATCH /restaurants/:restaurantId/status"]) --> Auth{Valid restaurant admin Bearer token?}
+    Auth -- No --> Res401[Return 401 Unauthorized]
+    Auth -- Yes --> Validate{Valid restaurantId and status?}
+    Validate -- No --> Res400[Return 400 Bad Request]
+    Validate -- Yes --> Load[(Load restaurant by id)]
+
+    Load --> Found{Restaurant exists?}
+    Found -- No --> Res404[Return 404 Restaurant not found]
+    Found -- Yes --> Owner{Caller owns this restaurant?}
+    Owner -- No --> Res403[Return 403 Forbidden]
+    Owner -- Yes --> Same{Already in this status?}
+    Same -- Yes --> Map[Map response including latitude and longitude]
+    Same -- No --> Save[(Set status and leave isActive unchanged)]
+    Save --> Map
+    Map --> Res200([Return 200 OK + Restaurant])
+```
+
+#### Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Restaurant Client
+    participant API as Restaurant Controller
+    participant Auth as requireRestaurantAdminAuth
+    participant Restaurants as Restaurant Service
+    participant Store as Restaurant Repository
+
+    Client->>API: PATCH /restaurants/:restaurantId/status { status }<br/>[Header: Authorization: Bearer]
+    API->>Auth: verify restaurant admin access token
+
+    alt access token missing, invalid, or not a restaurant admin
+        Auth-->>API: 401 Unauthorized
+        API-->>Client: 401 Unauthorized
+    else restaurantId or status is invalid
+        API-->>Client: 400 Bad Request
+    else valid restaurant admin
+        API->>Restaurants: updateRestaurantStatus(restaurantId, userId, status)
+        Restaurants->>Store: findById(restaurantId)
+        Store-->>Restaurants: restaurant or null
+
+        alt restaurant is null
+            Restaurants-->>API: 404 Restaurant not found
+            API-->>Client: 404 Restaurant not found
+        else caller does not own the restaurant
+            Restaurants-->>API: 403 Forbidden
+            API-->>Client: 403 Forbidden
+        else restaurant already has this status
+            Restaurants-->>API: restaurant
+            API-->>Client: 200 OK { restaurant, latitude, longitude, status, isActive }
+        else status is different
+            Restaurants->>Store: set status
+            Store-->>Restaurants: restaurant
+            Restaurants-->>API: restaurant
+            API-->>Client: 200 OK { restaurant, latitude, longitude, status, isActive }
+        end
+    end
+```
+
+---
+
 ## Browse
 
 A customer reads an active restaurant's enabled menu without a token. A missing or inactive restaurant is **404** `Restaurant not found`. An active restaurant with no enabled menu is **404** `Menu not found`.
@@ -3390,7 +3505,7 @@ flowchart TD
     Active -- No --> Res404[Return 404 Restaurant not found]
     Active -- Yes --> Menu{Enabled menu exists?}
     Menu -- No --> Res404b[Return 404 Menu not found]
-    Menu -- Yes --> Search[(Available items whose name contains the text)]
+    Menu -- Yes --> Search[(Available items in an active category whose name contains the text)]
     Search --> Res200([Return 200 OK + page])
 ```
 
@@ -3424,6 +3539,7 @@ sequenceDiagram
             Restaurants-->>Browse: enabled menu
             Browse->>MenuItems: searchAvailableItems(restaurantId, menuId, name, skip, take)
             MenuItems->>ItemStore: searchAvailableItems(restaurantId, menuId, name, skip, take)
+            Note over ItemStore: Only available items with at least one active category
             ItemStore-->>MenuItems: items and total
             MenuItems-->>API: page
             API-->>Client: 200 OK { items, page, limit, total }

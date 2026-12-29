@@ -10,6 +10,7 @@ import {
   RefreshTokenDto,
   RegisterRestaurantDto,
   UpdateRestaurantDto,
+  UpdateRestaurantStatusDto,
   RestaurantAuthSessionResponseDto,
   RestaurantIdParamsDto,
   RestaurantOrderHistoryQueryDto,
@@ -19,7 +20,7 @@ import {
   UpdateOrderStatusDto,
   successResponse,
 } from '../../dtos';
-import { requireRestaurantAdminAuth, validateRequest } from '../../middlewares';
+import { requireRestaurantAdminAuth, strictAuthLimiters, validateRequest } from '../../middlewares';
 
 const restaurantRoutes = Router();
 
@@ -147,7 +148,7 @@ registry.registerPath({
   tags: ['Restaurant & Menu Management'],
   summary: 'Register a restaurant',
   description:
-    'Creates the owner account with the restaurant admin role and the restaurant itself in one transaction. The owner phone or email must be available. The restaurant starts closed and active, without an approval date. Returns 409 when the owner phone or email is already registered.',
+    'Creates the owner account with the restaurant admin role and the restaurant itself in one transaction. The owner phone or email must be available. The restaurant starts closed and active, without an approval date. It takes no orders until the owner logs in and opens it with PATCH /restaurants/{restaurantId}/status. Returns 409 when the owner phone or email is already registered.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -168,11 +169,13 @@ registry.registerPath({
       description: 'Owner phone or email already registered',
       content: errorContent,
     },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/',
+  ...strictAuthLimiters,
   validateRequest({ body: RegisterRestaurantDto }),
   restaurantController.registerRestaurant,
 );
@@ -198,11 +201,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Invalid credentials or not a restaurant admin', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/login',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginDto }),
   restaurantAuthController.login,
 );
@@ -227,11 +232,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Refresh token is invalid, expired, or not a restaurant admin', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/refresh',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   restaurantAuthController.refresh,
 );
@@ -257,11 +264,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', content: errorContent },
     401: { description: 'Refresh token is invalid or expired', content: errorContent },
+    429: { description: 'Too many requests', content: errorContent },
   },
 });
 
 restaurantRoutes.post(
   '/logout',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   restaurantAuthController.logout,
 );
@@ -302,7 +311,7 @@ registry.registerPath({
   tags: ['Restaurant & Menu Management'],
   summary: 'Update a restaurant',
   description:
-    'Updates only the fields sent for the restaurant owned by the authenticated restaurant admin. Name, logo, banner, and location can change. Email and phone cannot change here because they require verification. Latitude and longitude must be sent together. An empty body returns 400. Status and isActive are ignored. An unknown restaurant returns 404. Another restaurant token returns 403.',
+    'Updates only the fields sent for the restaurant owned by the authenticated restaurant admin. Name, logo, banner, and location can change. Email and phone cannot change here because they require verification. Latitude and longitude must be sent together. An empty body returns 400. Status and isActive are ignored; change status with PATCH /restaurants/{restaurantId}/status. An unknown restaurant returns 404. Another restaurant token returns 403.',
   security: RESTAURANT_BEARER_SECURITY,
   request: {
     params: RestaurantIdParamsDto,
@@ -388,6 +397,40 @@ restaurantRoutes.post(
   requireRestaurantAdminAuth,
   validateRequest({ params: RestaurantIdParamsDto }),
   restaurantController.disableRestaurant,
+);
+
+registry.registerPath({
+  method: 'patch',
+  path: '/restaurants/{restaurantId}/status',
+  tags: ['Restaurant & Menu Management'],
+  summary: 'Set the restaurant status',
+  description:
+    'Sets the status of the restaurant owned by the authenticated restaurant admin to open, busy, pause, or closed. Customers can place orders only while the status is open. isActive is not changed, and an inactive restaurant takes no orders whatever its status. Orders already placed are not affected. Sending the current status returns 200 and does not write. An unknown restaurant returns 404. Another restaurant token returns 403.',
+  security: RESTAURANT_BEARER_SECURITY,
+  request: {
+    params: RestaurantIdParamsDto,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: UpdateRestaurantStatusDto } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Restaurant status updated',
+      content: { 'application/json': { schema: successResponse(RestaurantResponseDto) } },
+    },
+    400: { description: 'Invalid restaurant id or status', content: errorContent },
+    401: { description: 'Authentication required', content: errorContent },
+    403: { description: 'Caller does not own this restaurant', content: errorContent },
+    404: { description: 'Restaurant not found', content: errorContent },
+  },
+});
+
+restaurantRoutes.patch(
+  '/:restaurantId/status',
+  requireRestaurantAdminAuth,
+  validateRequest({ params: RestaurantIdParamsDto, body: UpdateRestaurantStatusDto }),
+  restaurantController.updateRestaurantStatus,
 );
 
 export { restaurantRoutes };

@@ -1,5 +1,5 @@
 import { OrderAddressSnapshotDto } from '../../dtos';
-import { Cart } from '../../models';
+import { CheckoutCartItem } from '../cart';
 import { InsertOrderItemData } from './insert-order';
 
 export interface PlaceOrderPersistInput {
@@ -7,7 +7,8 @@ export interface PlaceOrderPersistInput {
   restaurantId: number;
   addressId: number;
   paymentMethodId: number;
-  cart: Cart;
+  /** The cart lines as the checks saw them. */
+  checkedItems: CheckoutCartItem[];
   addressSnapshot: OrderAddressSnapshotDto;
   orderItems: InsertOrderItemData[];
   serviceFees: string;

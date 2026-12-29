@@ -47,7 +47,8 @@ node --import ./tests/setup.mjs --import tsx --experimental-test-module-mocks --
 
 ## Gotchas
 
-- Env is validated with **zod** (`src/config/env.ts`) and the process exits on boot if invalid. README still claims Joi in two spots — that is stale; trust `src/config/env.ts`. Required vars are in `.env.example`.
+- Env is validated with **zod** (`src/config/env.ts`) and the process exits on boot if invalid. Trust `src/config/env.ts`. Required vars are in `.env.example`.
+- The test sign-in code `123456` works only with `OTP_TEST_CODE_ENABLED=true` (off by default, always off in production). In development the API log prints the real code.
 - No formatter is configured (no prettier/biome) — match surrounding indentation/quotes by hand; `oxlint` is the only style gate.
 - `migrate` is an alias for `migration:run`; `typeorm` script is the raw CLI (always pass `-d src/database/data-source.ts`, as the npm scripts do).
 - OpenAPI docs use zod via `@asteasolutions/zod-to-openapi`; endpoint changes should update `src/docs/openapi.ts` in the same PR (per CONTRIBUTING).

@@ -5,8 +5,8 @@ flowchart TD
     CheckInput -- Yes --> VerifyJwt{Refresh JWT valid?}
     VerifyJwt -- No --> Res401[Return 401 Unauthorized]
 
-    VerifyJwt -- Yes --> Consume[(Revoke stored refresh token hash)]
-    Consume --> TokenFound{Token exists and not expired?}
+    VerifyJwt -- Yes --> Consume[(Revoke stored token in one UPDATE: hash matches, not revoked, not expired)]
+    Consume --> TokenFound{Did a row change?}
     TokenFound -- No --> Res401
 
     TokenFound -- Yes --> LoadCustomer[(Load active verified customer by userId)]

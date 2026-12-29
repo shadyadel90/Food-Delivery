@@ -77,7 +77,7 @@ describe('requireAdminAuth', () => {
 
   it('returns 401 when the token belongs to a customer', async () => {
     const token = signAccessToken({ userId: 9, role: RoleName.CUSTOMER });
-    const { req, error } = await invoke(`Bearer ${token}`);
+    const { error } = await invoke(`Bearer ${token}`);
 
     assert.ok(error instanceof AppError);
     assert.equal(error.statusCode, 401);

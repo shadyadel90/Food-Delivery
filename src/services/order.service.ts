@@ -3,10 +3,10 @@ import type { EntityManager } from 'typeorm';
 import { OrderAddressSnapshotDto, PlaceOrderDto } from '../dtos';
 import { OrderStatus, PaymentStatus, TransactionStatus } from '../enums';
 import { AppError, CART_ERRORS, ORDER_ERRORS } from '../errors';
-import { Address, Cart, Order } from '../models';
+import { Address, Order } from '../models';
 import { buildPlaceOrderChain } from '../handlers/place-order';
 import { orderRepository } from '../repositories/order.repository';
-import { CartItemResponse } from '../types/cart';
+import { CartItemResponse, CheckoutCartItem } from '../types/cart';
 import {
   InsertOrderItemData,
   ListCustomerOrdersQuery,
@@ -16,6 +16,7 @@ import {
   PlaceOrderPersistInput,
 } from '../types/order';
 import { PAGINATION_DEFAULTS, toPaginationParams } from '../types/shared';
+import { MAX_MONEY } from '../shared/money';
 import { cartService } from './cart.service';
 import { transactionService } from './transaction.service';
 
@@ -53,7 +54,7 @@ export class OrderService {
       restaurantId: ctx.restaurantId!,
       addressId: ctx.address!.addressId,
       paymentMethodId: ctx.input.paymentMethodId,
-      cart: ctx.cart!,
+      checkedItems: ctx.items!,
       addressSnapshot: this.buildAddressSnapshot(ctx.address!),
       orderItems: ctx.orderItems!,
       serviceFees: ctx.serviceFees!,
@@ -260,15 +261,32 @@ export class OrderService {
   }
 
   private async persistPlacedOrder(input: PlaceOrderPersistInput): Promise<Order> {
-    return orderRepository.runInTransaction((manager) => this.writePlacedOrder(manager, input));
+    const order = await orderRepository.runInTransaction(async (manager) => {
+      const cart = await cartService.lockCart(input.customerId, manager);
+
+      if (await cartService.refreshChangedPrices(cart.cartId, manager)) {
+        // Returning instead of throwing commits the new prices, so the cart shows them.
+        return null;
+      }
+
+      await this.checkCartIsUnchanged(input, manager);
+      this.checkOrderTotal(input.totalAmount);
+      await cartService.clearCartLines(cart.cartId, manager);
+
+      return this.writePlacedOrder(manager, input);
+    });
+
+    if (!order) {
+      throw AppError.conflict(ORDER_ERRORS.PRICE_CHANGED);
+    }
+
+    return order;
   }
 
   private async writePlacedOrder(
     manager: EntityManager,
     input: PlaceOrderPersistInput,
   ): Promise<Order> {
-    await this.claimCartLines(input.cart, manager);
-
     const placedAt = new Date();
     const order = await orderRepository.insertOrder(
       {
@@ -309,15 +327,37 @@ export class OrderService {
   }
 
   /**
-   * Empties the cart before anything is written. Two checkouts of the same cart queue on
-   * its rows: the second finds fewer lines than it priced, and its transaction rolls back.
+   * The checks ran before the cart was locked. A second tap finds the cart empty here, and an
+   * edit in between shows as different lines. Either way nothing is written.
    */
-  private async claimCartLines(cart: Cart, manager: EntityManager): Promise<void> {
-    const claimed = await cartService.clearCartLines(cart.cartId, manager);
+  private checkOrderTotal(totalAmount: string): void {
+    if (Number(totalAmount) > MAX_MONEY) {
+      throw AppError.badRequest(ORDER_ERRORS.TOTAL_TOO_LARGE);
+    }
+  }
 
-    if (claimed !== cart.cartItems.length) {
+  private async checkCartIsUnchanged(
+    input: PlaceOrderPersistInput,
+    manager: EntityManager,
+  ): Promise<void> {
+    const current = await cartService.getCartWithItemsByCustomerId(input.customerId, manager);
+
+    if (!this.haveSameLines(input.checkedItems, current?.items ?? [])) {
       throw AppError.conflict(ORDER_ERRORS.CART_CHANGED);
     }
+  }
+
+  private haveSameLines(checked: CheckoutCartItem[], current: CheckoutCartItem[]): boolean {
+    return (
+      checked.length === current.length &&
+      checked.every(
+        (line, index) =>
+          line.itemId === current[index].itemId &&
+          line.quantity === current[index].quantity &&
+          line.unitPrice === current[index].unitPrice &&
+          line.isAvailable === current[index].isAvailable,
+      )
+    );
   }
 }
 

@@ -17,12 +17,8 @@ sequenceDiagram
         API-->>App: 401 Unauthorized
     else Valid JWT
         Auth->>Refresh: revokePresentedToken(userId, refreshToken)
-
-        alt Hash missing, expired, revoked, or owned by someone else
-            Refresh-->>Auth: no change
-        else Active token for this user
-            Refresh->>Refresh: Set revoked_at
-        end
+        Refresh->>Refresh: Set revoked_at in one UPDATE where hash and user match, not revoked, not expired
+        Note over Refresh: No row changes for a missing, expired, revoked, or foreign token
 
         Auth-->>API: done
         API-->>App: 200 OK Logged out

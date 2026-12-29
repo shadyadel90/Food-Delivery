@@ -105,7 +105,7 @@ registry.registerPath({
   tags: ['Restaurants'],
   summary: 'Search menu items by name',
   description:
-    'Returns available items on the enabled menu whose name contains the search text, case-insensitive. Removed items are omitted. No token is required. Results are ordered by name, then item id. page defaults to 1 and limit defaults to 15, with a maximum of 50. An empty page returns 200. A missing or blank name returns 400. A missing or inactive restaurant returns 404 Restaurant not found. An active restaurant with no enabled menu returns 404 Menu not found.',
+    'Returns available items on the enabled menu whose name contains the search text, case-insensitive. Removed items and items with no active category are omitted, because they cannot be ordered. No token is required. Results are ordered by name, then item id. page defaults to 1 and limit defaults to 15, with a maximum of 50. An empty page returns 200. A missing or blank name returns 400. A missing or inactive restaurant returns 404 Restaurant not found. An active restaurant with no enabled menu returns 404 Menu not found.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     params: RestaurantIdParamsDto,

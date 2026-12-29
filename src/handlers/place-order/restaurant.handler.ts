@@ -4,6 +4,6 @@ import { PlaceOrderContext } from './place-order-context';
 
 export class RestaurantHandler extends BaseOrderHandler {
   protected async process(ctx: PlaceOrderContext): Promise<void> {
-    await restaurantService.getActiveRestaurantById(ctx.restaurantId!);
+    await restaurantService.getRestaurantAcceptingOrders(ctx.restaurantId!);
   }
 }

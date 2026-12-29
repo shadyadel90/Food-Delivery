@@ -9,22 +9,24 @@ flowchart TD
     CustomerExists -- Yes --> AlreadyVerified{Phone already verified?}
     AlreadyVerified -- Yes --> Res409[Return 409 Conflict]
 
-    AlreadyVerified -- No --> DevBypass{Development and code is 123456?}
+    AlreadyVerified -- No --> DevBypass{OTP_TEST_CODE_ENABLED is on, not production, and code is 123456?}
     DevBypass -- Yes --> MarkVerified
     DevBypass -- No --> LoadOTP[(Fetch latest unused OTP)]
     LoadOTP --> CheckOTPExists{OTP exists and not expired?}
     CheckOTPExists -- No --> Res400Expired[Return 400 Bad Request: Request a new code]
 
-    CheckOTPExists -- Yes --> CheckAttempts{Attempts remaining?}
-    CheckAttempts -- No --> InvalidateOTP[(Mark OTP used)]
-    InvalidateOTP --> Res429[Return 429 Too Many Requests]
+    CheckOTPExists -- Yes --> ClaimAttempt[(Count one attempt if fewer than 5, in one update)]
+    ClaimAttempt --> Claimed{Attempt counted?}
+    Claimed -- No, 5 guesses made --> Res429[Return 429 Too Many Requests]
+    Claimed -- No, used or expired meanwhile --> Res400Expired
 
-    CheckAttempts -- Yes --> CheckCodeMatch{Code matches?}
-    CheckCodeMatch -- No --> IncreaseAttempts[(Increase failed attempts)]
-    IncreaseAttempts --> Res400Wrong[Return 400 Bad Request: Incorrect verification code]
+    Claimed -- Yes --> CheckCodeMatch{Code matches?}
+    CheckCodeMatch -- No --> Res400Wrong[Return 400 Bad Request: Incorrect verification code]
 
-    CheckCodeMatch -- Yes --> MarkUsed[(Mark OTP used)]
-    MarkUsed --> MarkVerified[(Set user.phoneVerified true)]
+    CheckCodeMatch -- Yes --> MarkUsed[(Mark OTP used if still unused, in one update)]
+    MarkUsed --> FirstToUse{Marked by this request?}
+    FirstToUse -- No --> Res400Expired
+    FirstToUse -- Yes --> MarkVerified[(Set user.phoneVerified true)]
     MarkVerified --> CreateCart[(Create customer cart)]
     CreateCart --> IssueSession[(Sign access + refresh tokens)]
     IssueSession --> Res200([Return 200 OK + session])

@@ -29,16 +29,15 @@ export class OtpService {
   }
 
   async verifyOtp(userId: number, code: string): Promise<void> {
-    if (env.isDevelopment && code === OTP_DEV_BYPASS_CODE) {
+    if (env.otpTestCodeEnabled && code === OTP_DEV_BYPASS_CODE) {
       await this.consumeLatestUnusedOtp(userId);
       return;
     }
 
     const otp = await this.getLatestOtp(userId);
-    this.checkOtpExpiration(otp);
-    await this.checkOtpLock(otp);
-    await this.checkOtpCode(otp, code);
-    await otpRepository.markOtpAsUsed(otp.otpId);
+    await this.claimAttempt(otp.otpId);
+    this.checkOtpCode(otp, code);
+    await this.useOtp(otp.otpId);
   }
 
   private async consumeLatestUnusedOtp(userId: number): Promise<void> {
@@ -59,28 +58,36 @@ export class OtpService {
     return otp;
   }
 
-  private checkOtpExpiration(otp: Otp): void {
-    if (otp.expiresAt.getTime() <= Date.now()) {
+  private async claimAttempt(otpId: number): Promise<void> {
+    if (await otpRepository.claimOtpAttempt(otpId)) {
+      return;
+    }
+
+    const otp = await otpRepository.findOtpById(otpId);
+
+    // A locked code is not marked as used: the fifth guess may be right and still on its way to
+    // use it. No later guess can claim an attempt, so the code is dead either way.
+    if (otp && !otp.usedAt && !this.isExpired(otp) && otp.attemptCount >= OTP_MAX_ATTEMPTS) {
+      throw AppError.tooManyRequests(AUTH_ERRORS.REQUEST_NEW_CODE);
+    }
+
+    throw AppError.badRequest(AUTH_ERRORS.REQUEST_NEW_CODE);
+  }
+
+  private isExpired(otp: Otp): boolean {
+    return otp.expiresAt.getTime() <= Date.now();
+  }
+
+  private checkOtpCode(otp: Otp, code: string): void {
+    if (otp.codeHash !== this.hashCode(code)) {
+      throw AppError.badRequest(AUTH_ERRORS.INCORRECT_CODE);
+    }
+  }
+
+  private async useOtp(otpId: number): Promise<void> {
+    if (!(await otpRepository.markOtpAsUsed(otpId))) {
       throw AppError.badRequest(AUTH_ERRORS.REQUEST_NEW_CODE);
     }
-  }
-
-  private async checkOtpLock(otp: Otp): Promise<void> {
-    if (otp.attemptCount < OTP_MAX_ATTEMPTS) {
-      return;
-    }
-
-    await otpRepository.markOtpAsUsed(otp.otpId);
-    throw AppError.tooManyRequests(AUTH_ERRORS.REQUEST_NEW_CODE);
-  }
-
-  private async checkOtpCode(otp: Otp, code: string): Promise<void> {
-    if (otp.codeHash === this.hashCode(code)) {
-      return;
-    }
-
-    await otpRepository.incrementOtpAttempts(otp.otpId);
-    throw AppError.badRequest(AUTH_ERRORS.INCORRECT_CODE);
   }
 
   private generateCode(): string {

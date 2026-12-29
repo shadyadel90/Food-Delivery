@@ -64,12 +64,20 @@ export class MenuItemRepository {
       .andWhere('menuItem.restaurantId = :restaurantId', { restaurantId: input.restaurantId });
   }
 
+  /** Lists only dishes the cart accepts, see `isOrderable`. The caller passes the enabled menu. */
   async searchAvailableItems(input: SearchAvailableMenuItemsInput): Promise<SearchAvailableMenuItemsRows> {
     const [rows, total] = await AppDataSource.getRepository(MenuItem)
       .createQueryBuilder('menuItem')
       .where('menuItem.restaurantId = :restaurantId', { restaurantId: input.restaurantId })
       .andWhere('menuItem.menuId = :menuId', { menuId: input.menuId })
       .andWhere('menuItem.isAvailable = :isAvailable', { isAvailable: true })
+      .andWhere(
+        `EXISTS (
+          SELECT 1 FROM "category_items" "link"
+          INNER JOIN "category" "category" ON "category"."category_id" = "link"."category_id"
+          WHERE "link"."item_id" = "menuItem"."item_id" AND "category"."is_active" = true
+        )`,
+      )
       .andWhere("menuItem.name ILIKE :name ESCAPE '\\'", { name: `%${escapeLike(input.name)}%` })
       .orderBy('menuItem.name', 'ASC')
       .addOrderBy('menuItem.itemId', 'ASC')

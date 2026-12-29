@@ -33,7 +33,7 @@ import {
   VerifyPhoneDto,
   successResponse,
 } from '../dtos';
-import { requireCustomerAuth, validateRequest } from '../middlewares';
+import { requireCustomerAuth, strictAuthLimiters, validateRequest } from '../middlewares';
 
 const customerRoutes = Router();
 
@@ -62,11 +62,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', ...errorContent },
     409: { description: 'Phone or email already registered', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/register',
+  ...strictAuthLimiters,
   validateRequest({ body: RegisterCustomerDto }),
   customerAuthController.registerCustomer,
 );
@@ -77,7 +79,7 @@ registry.registerPath({
   tags: ['Auth'],
   summary: 'Verify customer phone',
   description:
-    'Verifies the latest unused OTP for the customer, marks the phone as verified, and returns access and refresh tokens.',
+    'Verifies the latest unused OTP for the customer, marks the phone as verified, and returns access and refresh tokens. A code works once and allows five guesses.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -90,15 +92,16 @@ registry.registerPath({
       description: 'Phone verified and session created',
       content: { 'application/json': { schema: successResponse(AuthSessionResponseDto) } },
     },
-    400: { description: 'Invalid input, missing/expired OTP, or incorrect code', ...errorContent },
+    400: { description: 'Invalid input, missing/expired/used OTP, or incorrect code', ...errorContent },
     404: { description: 'Customer not found', ...errorContent },
     409: { description: 'Phone already verified', ...errorContent },
-    429: { description: 'Too many incorrect OTP attempts', ...errorContent },
+    429: { description: 'Too many incorrect OTP attempts or too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/verify-phone',
+  ...strictAuthLimiters,
   validateRequest({ body: VerifyPhoneDto }),
   customerAuthController.verifyPhone,
 );
@@ -124,11 +127,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     404: { description: 'Customer not found', ...errorContent },
     409: { description: 'Phone already verified', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/resend-otp',
+  ...strictAuthLimiters,
   validateRequest({ body: ResendOtpDto }),
   customerAuthController.resendOtp,
 );
@@ -154,11 +159,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Invalid credentials', ...errorContent },
     403: { description: 'Phone not verified or account deactivated', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/login',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginDto }),
   customerAuthController.login,
 );
@@ -183,11 +190,13 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(LoginOtpSentResponseDto) } },
     },
     400: { description: 'Invalid request body', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/login/send-otp',
+  ...strictAuthLimiters,
   validateRequest({ body: SendLoginOtpDto }),
   customerAuthController.sendLoginOtp,
 );
@@ -198,7 +207,7 @@ registry.registerPath({
   tags: ['Auth'],
   summary: 'Log in with a login code',
   description:
-    'Checks the latest unused login code for the phone and returns access and refresh tokens. The same incorrect-code error is returned when the phone is unknown, unverified, or deactivated.',
+    'Checks the latest unused login code for the phone and returns access and refresh tokens. A code works once and allows five guesses. The same incorrect-code error is returned when the phone is unknown, unverified, or deactivated.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -211,13 +220,14 @@ registry.registerPath({
       description: 'Session created',
       content: { 'application/json': { schema: successResponse(AuthSessionResponseDto) } },
     },
-    400: { description: 'Invalid input, missing/expired code, or incorrect code', ...errorContent },
-    429: { description: 'Too many incorrect code attempts', ...errorContent },
+    400: { description: 'Invalid input, missing/expired/used code, or incorrect code', ...errorContent },
+    429: { description: 'Too many incorrect code attempts or too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/login/verify-otp',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginWithOtpDto }),
   customerAuthController.loginWithOtp,
 );
@@ -243,11 +253,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Refresh token is invalid or expired', ...errorContent },
     403: { description: 'Account is deactivated or phone is not verified', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/refresh',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   customerAuthController.refresh,
 );
@@ -273,11 +285,13 @@ registry.registerPath({
     },
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Refresh token JWT is invalid', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/logout',
+  ...strictAuthLimiters,
   validateRequest({ body: RefreshTokenDto }),
   customerAuthController.logout,
 );
@@ -304,11 +318,13 @@ registry.registerPath({
     400: { description: 'Invalid request body', ...errorContent },
     401: { description: 'Invalid phone number or password', ...errorContent },
     403: { description: 'Phone is not verified', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/activate',
+  ...strictAuthLimiters,
   validateRequest({ body: LoginDto }),
   customerAuthController.activateAccount,
 );
@@ -333,11 +349,13 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(PasswordResetResponseDto) } },
     },
     400: { description: 'Invalid request body', ...errorContent },
+    429: { description: 'Too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/forgot-password',
+  ...strictAuthLimiters,
   validateRequest({ body: ForgotPasswordDto }),
   customerAuthController.forgotPassword,
 );
@@ -348,7 +366,7 @@ registry.registerPath({
   tags: ['Auth'],
   summary: 'Reset customer password',
   description:
-    'Checks the latest unused code, replaces the password, and revokes every refresh token. Does not issue a session.',
+    'Checks the latest unused code, replaces the password, and revokes every refresh token. Does not issue a session. A code works once and allows five guesses.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -361,13 +379,14 @@ registry.registerPath({
       description: 'Password updated and existing sessions revoked',
       content: { 'application/json': { schema: successResponse(PasswordResetResponseDto) } },
     },
-    400: { description: 'Invalid input, missing/expired code, or incorrect code', ...errorContent },
-    429: { description: 'Too many incorrect code attempts', ...errorContent },
+    400: { description: 'Invalid input, missing/expired/used code, or incorrect code', ...errorContent },
+    429: { description: 'Too many incorrect code attempts or too many requests', ...errorContent },
   },
 });
 
 customerRoutes.post(
   '/reset-password',
+  ...strictAuthLimiters,
   validateRequest({ body: ResetPasswordDto }),
   customerAuthController.resetPassword,
 );
@@ -536,7 +555,7 @@ registry.registerPath({
   tags: ['Customer'],
   summary: 'Rate a delivered order',
   description:
-    'Creates one rating and optional comment for a delivered order owned by the authenticated customer. A second rating for the same order is rejected. Requires a customer Bearer access token.',
+    "Creates one rating and optional comment for a delivered order owned by the authenticated customer. The restaurant's average rating is updated with it. A second rating for the same order is rejected. Requires a customer Bearer access token.",
   security: CUSTOMER_BEARER_SECURITY,
   request: {
     params: OrderDetailsParamsDto,

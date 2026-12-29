@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm';
 import { RestaurantStatus } from '../../enums';
 import { AppError, RESTAURANT_ERRORS } from '../../errors';
 import { Menu, Restaurant } from '../../models';
@@ -37,6 +38,16 @@ export class RestaurantService {
 
     if (!restaurant) {
       throw AppError.notFound(RESTAURANT_ERRORS.NOT_FOUND);
+    }
+
+    return restaurant;
+  }
+
+  async getRestaurantAcceptingOrders(restaurantId: number): Promise<Restaurant> {
+    const restaurant = await this.getActiveRestaurantById(restaurantId);
+
+    if (restaurant.status !== RestaurantStatus.OPEN) {
+      throw AppError.conflict(RESTAURANT_ERRORS.NOT_ACCEPTING_ORDERS);
     }
 
     return restaurant;
@@ -101,6 +112,32 @@ export class RestaurantService {
     }
 
     return restaurantRepository.setActive(restaurant, false);
+  }
+
+  async updateRestaurantStatus(
+    restaurantId: number,
+    userId: number,
+    status: RestaurantStatus,
+  ): Promise<Restaurant> {
+    const restaurant = await this.checkRestaurantIsOwnedByUser(restaurantId, userId);
+
+    if (restaurant.status === status) {
+      return restaurant;
+    }
+
+    return restaurantRepository.setStatus(restaurant, status);
+  }
+
+  async lockRestaurant(restaurantId: number, manager: EntityManager): Promise<void> {
+    await restaurantRepository.lockById(restaurantId, manager);
+  }
+
+  async setAverageRating(
+    restaurantId: number,
+    averageRating: string | null,
+    manager: EntityManager,
+  ): Promise<void> {
+    await restaurantRepository.setAverageRating(restaurantId, averageRating, manager);
   }
 
   async registerRestaurant(input: RegisterRestaurantInput): Promise<Restaurant> {

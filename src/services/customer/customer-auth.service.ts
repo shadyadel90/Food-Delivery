@@ -174,7 +174,8 @@ export class CustomerAuthService {
   private queueOtpSms(phone: string | null, code: string): void {
     // TODO: send OTP via SMS
     if (env.isDevelopment) {
-      logger.info(`OTP for ${phone}: ${code} (dev bypass: ${OTP_DEV_BYPASS_CODE})`);
+      const testCodeNote = env.otpTestCodeEnabled ? ` (test code: ${OTP_DEV_BYPASS_CODE})` : '';
+      logger.info(`OTP for ${phone}: ${code}${testCodeNote}`);
     }
   }
 

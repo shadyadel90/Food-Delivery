@@ -28,6 +28,7 @@ sequenceDiagram
             Restaurants-->>Browse: enabled menu
             Browse->>MenuItems: searchAvailableItems(restaurantId, menuId, name, skip, take)
             MenuItems->>ItemStore: searchAvailableItems(restaurantId, menuId, name, skip, take)
+            Note over ItemStore: Only available items with at least one active category
             ItemStore-->>MenuItems: items and total
             MenuItems-->>API: page
             API-->>Client: 200 OK { items, page, limit, total }

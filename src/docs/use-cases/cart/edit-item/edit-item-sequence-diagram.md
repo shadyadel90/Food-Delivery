@@ -18,7 +18,9 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: editItem(customerId, itemId, quantity)
-        Cart->>Store: getCartByCustomerIdWithItem(customerId, itemId)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Cart->>Store: findCartItem(cartId, itemId)
         Store-->>Cart: cart + line or missing
 
         alt cart not found
@@ -32,6 +34,9 @@ sequenceDiagram
             Cart->>Store: getCartItems(cartId)
             Cart-->>API: cart + lines
             API-->>Client: 200 OK { cart }
+        else line total over 99,999,999.99
+            Cart-->>API: 400 Line total too large
+            API-->>Client: 400 Bad Request
         else quantity greater than 0
             Cart->>Store: updateItemQuantity(cartItemId, quantity)
             Cart->>Store: getCartItems(cartId)

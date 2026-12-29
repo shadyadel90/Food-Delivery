@@ -17,7 +17,12 @@
 </p>
 
 <p align="center">
-  <sub>A team project in Node.js and TypeScript. 74 endpoints for customers, restaurants and admins.</sub>
+  <b>This is a team project.</b> The team's original is <a href="https://github.com/abdullahashraf-dev/Food-Delivery">abdullahashraf-dev/Food-Delivery</a>. This is Shady's own copy of it.<br>
+  Shady wrote cart viewing and removal, saved addresses, order history, tracking, cancelling and rating, account features, and the admin dashboard with its reports. <a href="#my-part">The full list, with commits</a>.
+</p>
+
+<p align="center">
+  <sub>Node.js and TypeScript. 75 endpoints for customers, restaurants and admins. The film was made on 25 December 2026, so it still says 74 endpoints and 407 tests.</sub>
 </p>
 
 <br>
@@ -54,11 +59,14 @@
 
 I worked on the customer and admin side:
 
-- Cart: viewing it and removing items
-- Saved addresses
-- Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests
-- Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code
-- Admin sign-in, dashboard and CSV reports
+- Cart: viewing it and removing items (`9334934`, `564c6b6`, `b0ed118`)
+- Saved addresses (`0f2a82c`)
+- Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests (`7dca120`, `de76f17`, `6d6622f`, `3575a7e`)
+- Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code (`dc7e984`, `ae869f3`, `1c0264f`, `327e636`, `ca3020e`, `51314d5`)
+- Admin sign-in, dashboard and CSV reports (`2ce0c30`)
+- The team's GitHub Flow guide (`3be33c4`) and this README's design (`4671135`, with Claude)
+
+The rest is the team's work. The fixes added in this copy were written with Claude; [who did what, by commit](docs/project/sprints.md).
 
 ## Quick start
 
@@ -71,10 +79,18 @@ docker compose exec api pnpm seed
 
 The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for local use only.
 
+No text messages are sent, so read sign-in codes in the API log: `docker compose logs api | grep OTP`. To accept the test code `123456` as well, set `OTP_TEST_CODE_ENABLED=true` in `.env`. It is off by default and never works in production.
+
+A new restaurant starts closed. Its owner opens it with `PATCH /restaurants/{restaurantId}/status`, and orders are refused with `409` until then.
+
 ## Not built yet
 
 - Online payment
 - Sending sign-in codes by SMS
+
+## Project documents
+
+[Scope](docs/project/scope.md) · [Timeline](docs/project/sprints.md) · [Implementation](docs/project/implementation.md) · [Design](docs/project/implementation-design.md) · [Plan](docs/project/implementation-plan.md) · [Tests](docs/project/tests.md) · [Handoff](docs/project/handoff.md) · [Known gaps](docs/project/analysis-gap.md) · [Decisions](docs/project/adr/README.md)
 
 ## Look inside
 
@@ -82,10 +98,10 @@ The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for l
 <summary><b>What it does, and what it is built with</b></summary>
 <br>
 
-74 endpoints under `/api/v1`, for three kinds of people:
+75 endpoints under `/api/v1`, for three kinds of people:
 
 - **Customers:** accounts, saved addresses, cart, orders, tracking and ratings
-- **Restaurant owners:** their restaurants and menus
+- **Restaurant owners:** their restaurants, opening and closing, menus and incoming orders
 - **Admins:** sign-in, a dashboard and CSV reports
 
 **Built with.** Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
@@ -121,14 +137,16 @@ src/
   database/
     data-source.ts    TypeORM DataSource
     migrations/       Schema migrations
-    seeds/            Dev seed (restaurants, items, cart customer)
+    seeds/            Dev seed (roles, admin, customers, restaurants, items)
   docs/
     openapi.ts        OpenAPI spec
-    swagger.ts        Swagger UI setup
-    use-cases/        Cart and order flowcharts + sequence diagrams (Mermaid)
+    swagger.ts        Swagger UI setup (non-production only)
+    use-cases/        API flowcharts + sequence diagrams (Mermaid)
   dtos/
   enums/
   errors/
+  handlers/
+  mappers/
   middlewares/
   models/             TypeORM entities
   repositories/
@@ -154,9 +172,11 @@ docker compose up --build
 Published on the host:
 
 - API: [http://localhost:3000](http://localhost:3000)
-- Swagger UI: [http://localhost:3000/api/v1/docs](http://localhost:3000/api/v1/docs)
-- OpenAPI JSON: [http://localhost:3000/api/v1/docs.json](http://localhost:3000/api/v1/docs.json)
+- Swagger UI (non-production only): [http://localhost:3000/api/v1/docs](http://localhost:3000/api/v1/docs)
+- OpenAPI JSON (non-production only): [http://localhost:3000/api/v1/docs.json](http://localhost:3000/api/v1/docs.json)
 - Postgres/PostGIS: `localhost:5433` (host `5432` is often already taken)
+
+Swagger UI and OpenAPI JSON are only mounted when `NODE_ENV` is not `production`. In `production`, `/api/v1/docs` and `/api/v1/docs.json` return `404`.
 
 The API container talks to Postgres on the Compose network (`postgres:5432`). Your laptop is not on that network; use the published host port instead.
 
@@ -186,9 +206,10 @@ pnpm seed               # upsert roles, customer, restaurants, menu items
 pnpm lint               # oxlint
 pnpm lint:arch          # layer boundaries + types must live in src/types/<module>
 pnpm typecheck          # tsc --noEmit
+pnpm test               # unit and integration tests
 ```
 
-Pre-commit (Husky) runs `pnpm lint`, `pnpm lint:arch`, and `pnpm typecheck`. After `pnpm install` on a clone, the hook is installed automatically.
+Pre-commit (Husky) runs `pnpm lint`, `pnpm lint:arch`, `pnpm typecheck`, and `pnpm test`. After `pnpm install` on a clone, the hook is installed automatically.
 
 `pnpm lint:arch` fails if a service talks to TypeORM/`AppDataSource`, imports another module’s repository, a controller/route skips down to the database, or a named type/interface is declared in a repository or service.
 
@@ -196,8 +217,9 @@ Seed is idempotent. It creates:
 
 | What | Value |
 |---|---|
-| Customer | `customer@food.local` / the password in `SEED_PASSWORD` |
-| Cart | empty cart for that user |
+| Platform admin | `admin@food.local` (`+970599000000`) / the password in `SEED_PASSWORD` |
+| Customer | `customer@food.local` (`+970599000001`) / the password in `SEED_PASSWORD` |
+| Cart | two Classic Smash burgers for that user |
 | Smash Burger | burgers, sides, drinks |
 | Napoli Pizza | pizzas, sides, drinks |
 
@@ -245,12 +267,57 @@ The process **exits on startup** if `.env` is missing or invalid. Customer route
 </details>
 
 <details>
+<summary><b>Rate limiting</b></summary>
+<br>
+
+All routes under `API_PREFIX` use rate limiting (disabled when `NODE_ENV=test`), returning `429 Too Many Requests` with `{ "success": false, "message": "Too many requests" }` and standard `RateLimit-*` / `Retry-After` headers when exceeded:
+
+- **General limits:** Scoped per authenticated user (`user:<id>`) or, for guests, per signed `fd_did` HttpOnly device cookie (falling back to a passive IP + device fingerprint), plus a per-IP network safety net. `/health` (and `/docs` / `/docs.json` in non-production) bypass the general limiter.
+- **Credential limits:** Auth endpoints (customer, restaurant, and platform admin login, OTP, password reset, refresh, logout, and registration) add stricter per-device, per-account+IP, and per-IP limits.
+- **Configuration:** Controlled via `TRUST_PROXY`, `DEVICE_ID_SECRET`, and `RATE_LIMIT_*` variables in `.env.example`.
+
+</details>
+
+<details>
+<summary><b>Query performance tests</b></summary>
+<br>
+
+Opt-in checks that run the risky repository queries against a **real Postgres** with production-like data volume and assert two things per query: the **plan shape** (no seq scan on guarded tables, required index present) and a **time budget** (median of 5 measured runs, after 2 discarded warmups). Not part of `pnpm test`/CI — CI has no Postgres.
+
+Prerequisites: Docker Postgres up, migrations applied to the perf database (a **separate** database, `food_delivery_perf`, so your dev data is never touched):
+
+```bash
+docker compose up -d postgres
+$env:DATABASE_NAME='food_delivery_perf'; pnpm migration:run   # PowerShell; use DATABASE_NAME=... pnpm migration:run on bash
+pnpm perf:fixture    # rebuild ~40s: 100k orders, 300k order items, 5k carts/15k cart items, ...
+pnpm perf:explain    # run the checks; exit 0 = green, 1 = failure, 2 = cannot run
+pnpm perf:plans <id> # diagnosis: print + save the full EXPLAIN (ANALYZE, BUFFERS)
+                     # text plan for query id(s) to scripts/perf/plans/<orders>-<id>.txt
+```
+
+**Why these queries (not all of them).** `scripts/perf/queries.mjs` holds ~9 of the ~25 query sites, chosen by risk: queries that scan user-scale tables (`order`, `cart_item`), sit on hot paths (order screens, checkout, dashboard), or whose plan shape silently degrades as data grows. Skipped on purpose: PK/foreign-key lookups, writes, `SELECT 1`, and the COUNT/itemCount follow-ups of paged lists (same index as the primary statement). Each entry documents its `why`.
+
+**Budget tiers:** 50 ms indexed lookups/history · 100 ms paged lists · 150 ms aggregates and period reports · 1500 ms for the unbounded transaction report. Date-range aggregates over `COALESCE(...)` expressions are served by matching covering expression indexes and guarded with `noSeqScan` + `requireIndex`; row lookups likewise forbid seq scan and name their index (full diagnosis: `scripts/perf/diagnosis.md`). The transaction report is deliberately budget-only (`allowSeqScan: true`): it returns ~799k rows at 6.4M orders, so its cost tracks rows returned rather than table size, and forcing the index measured ~8.5× slower.
+
+**Failure loop:** `detect` (the script prints the violated plan rule and time) → `diagnose` (`pnpm perf:plans <id>` for the full plan, verdict recorded in `scripts/perf/diagnosis.md`) → `fix` (add the index: a TypeORM migration plus entity metadata in the same change — plain indexes as `@Index('IDX_...', [...])`, expression indexes as `@Index('IDX_...', { synchronize: false })` with the DDL owned by the migration) → `verify` (`pnpm perf:explain` again) → `guard` (the check now fails if the index disappears).
+
+**Re-capturing SQL.** The statements in `queries.mjs` are copied verbatim from what the repositories actually emit. After changing a repository query:
+
+```bash
+pnpm perf:fixture && pnpm perf:capture   # writes scripts/perf/captured-sql.json
+```
+
+then copy the new statement(s) into `queries.mjs` by hand (keep the budget/plan rules) and re-run `pnpm perf:explain`.
+
+</details>
+
+<details>
 <summary><b>Use cases, with diagrams</b></summary>
 <br>
 
-Guest cart, order, checkout quote, and restaurant order history flows. Diagrams are Mermaid and render on GitHub.
+Customer authentication, profile, cart, checkout, order, payment method, address, restaurant management, and restaurant browsing flows. Diagrams are Mermaid and render on GitHub.
 
-- [Use cases](src/docs/use-cases/README.md)
+- [Full use-cases guide](src/docs/use-cases/README.md)
 
 **Cart** (`Authorization: Bearer`)
 

@@ -1,0 +1,25 @@
+dashboard.aggregateOrderTotalsInPeriod — EXPLAIN (ANALYZE, BUFFERS)
+source:     src/repositories/dashboard.repository.ts:aggregateOrderTotalsInPeriod
+budget:     150ms
+why:        COUNT + SUM of order totals for a date window. Served by the same IDX_order_placed_effective Index Only Scan (total_amount is in the INCLUDE). Note: numeric SUM over the window makes this the heaviest aggregate — at 6.4M orders it sits on the 150ms line.
+captured:   2026-11-27T15:31:14.034Z
+database:   food_delivery_perf (6,400,000 orders)
+
+Finalize Aggregate  (cost=182661.58..182661.59 rows=1 width=40) (actual time=486.262..497.777 rows=1 loops=1)
+  Buffers: shared hit=8882 read=132716
+  ->  Gather  (cost=182661.35..182661.56 rows=2 width=40) (actual time=485.801..497.739 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=8882 read=132716
+        ->  Partial Aggregate  (cost=181661.35..181661.36 rows=1 width=40) (actual time=449.261..449.262 rows=1 loops=3)
+              Buffers: shared hit=8882 read=132716
+              ->  Parallel Seq Scan on "order"  (cost=0.00..181594.69 rows=13332 width=7) (actual time=9.598..410.100 rows=257691 loops=3)
+                    Filter: ((COALESCE(placed_at, created_at) >= '2026-10-28 15:31:12.397'::timestamp without time zone) AND (COALESCE(placed_at, created_at) < '2026-11-27 15:31:12.397'::timestamp without time zone))
+                    Rows Removed by Filter: 1875642
+                    Buffers: shared hit=8882 read=132716
+Planning Time: 0.076 ms
+JIT:
+  Functions: 20
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 3.547 ms, Inlining 0.000 ms, Optimization 0.995 ms, Emission 27.573 ms, Total 32.116 ms
+Execution Time: 498.675 ms

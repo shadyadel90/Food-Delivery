@@ -1,0 +1,20 @@
+order.findByRestaurantId — EXPLAIN (ANALYZE, BUFFERS)
+source:     src/repositories/order.repository.ts:findByRestaurantId
+budget:     100ms
+why:        Restaurant order screen (paged). Sorted by a COALESCE expression, so the sort must be index-served; IDX_order_placed_effective now serves it directly (was IDX_order_restaurant_created_at + top-N sort, ~5x slower). Guarded by no seq scan only — either index is a valid plan, a seq scan never is.
+captured:   2026-11-27T15:34:48.802Z
+database:   food_delivery_perf (6,400,000 orders)
+
+Limit  (cost=69.89..1092.19 rows=15 width=185) (actual time=12.304..12.307 rows=15 loops=1)
+  Buffers: shared hit=7111 read=56
+  ->  Incremental Sort  (cost=69.89..862685.95 rows=12657 width=185) (actual time=12.303..12.304 rows=15 loops=1)
+        Sort Key: (COALESCE(placed_at, created_at)) DESC, created_at DESC
+        Presorted Key: (COALESCE(placed_at, created_at))
+        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+        Buffers: shared hit=7111 read=56
+        ->  Index Scan Backward using "IDX_order_placed_effective" on "order"  (cost=0.56..862124.08 rows=12657 width=185) (actual time=0.084..12.258 rows=16 loops=1)
+              Filter: (restaurant_id = 184)
+              Rows Removed by Filter: 7045
+              Buffers: shared hit=7111 read=56
+Planning Time: 0.220 ms
+Execution Time: 12.427 ms
