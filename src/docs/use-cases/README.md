@@ -762,7 +762,7 @@ sequenceDiagram
 
 ### Refresh
 
-`POST /customers/refresh` — revoke the current refresh token and issue a new access + refresh pair. An invalid or already-used refresh token is **401**.
+`POST /customers/refresh` — revoke the current refresh token and issue a new access + refresh pair. An invalid or already-used refresh token is **401**. When the same token arrives twice at once, one request gets the new session and the other gets **401**.
 
 #### Flowchart
 
@@ -773,8 +773,8 @@ flowchart TD
     CheckInput -- Yes --> VerifyJwt{Refresh JWT valid?}
     VerifyJwt -- No --> Res401[Return 401 Unauthorized]
 
-    VerifyJwt -- Yes --> Consume[(Revoke stored refresh token hash)]
-    Consume --> TokenFound{Token exists and not expired?}
+    VerifyJwt -- Yes --> Consume[(Revoke stored token in one UPDATE: hash matches, not revoked, not expired)]
+    Consume --> TokenFound{Did a row change?}
     TokenFound -- No --> Res401
 
     TokenFound -- Yes --> LoadCustomer[(Load active verified customer by userId)]
@@ -806,11 +806,12 @@ sequenceDiagram
         API-->>App: 401 Unauthorized
     else Valid JWT
         Auth->>Refresh: consumeRefreshToken(refreshToken)
+        Refresh->>Refresh: Set revoked_at in one UPDATE where hash matches, not revoked, not expired
 
-        alt Hash missing or already revoked
+        alt No row changed (missing, expired, or already used)
             Refresh-->>Auth: 401 Unauthorized
             Auth-->>API: 401 Unauthorized
-        else Token consumed
+        else One row changed (token consumed)
             Auth->>Customers: getActiveCustomer({ userId })
 
             alt Missing, deactivated, or unverified
@@ -840,11 +841,8 @@ flowchart TD
     CheckInput -- Yes --> VerifyJwt{Refresh JWT valid?}
     VerifyJwt -- No --> Res401[Return 401 Unauthorized]
 
-    VerifyJwt -- Yes --> Lookup[(Load stored refresh token hash)]
-    Lookup --> Active{Token active and owned by this user?}
-    Active -- No --> Res200([Return 200 OK: already signed out])
-    Active -- Yes --> Revoke[(Set revoked_at)]
-    Revoke --> Res200
+    VerifyJwt -- Yes --> Revoke[(Set revoked_at in one UPDATE: hash and user match, not revoked, not expired)]
+    Revoke --> Res200([Return 200 OK, whether or not a row changed])
 ```
 
 #### Sequence
@@ -868,12 +866,8 @@ sequenceDiagram
         API-->>App: 401 Unauthorized
     else Valid JWT
         Auth->>Refresh: revokePresentedToken(userId, refreshToken)
-
-        alt Hash missing, expired, revoked, or owned by someone else
-            Refresh-->>Auth: no change
-        else Active token for this user
-            Refresh->>Refresh: Set revoked_at
-        end
+        Refresh->>Refresh: Set revoked_at in one UPDATE where hash and user match, not revoked, not expired
+        Note over Refresh: No row changes for a missing, expired, revoked, or foreign token
 
         Auth-->>API: done
         API-->>App: 200 OK Logged out

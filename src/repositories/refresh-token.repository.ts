@@ -14,18 +14,20 @@ export class RefreshTokenRepository {
     return refreshTokens.save(refreshTokens.create(data));
   }
 
-  async getValidRefreshTokenByHash(tokenHash: string): Promise<RefreshToken | null> {
-    return this.refreshTokens().findOne({
-      where: {
+  /** One conditional UPDATE, so only one of several simultaneous calls gets `true` for a token. */
+  async revokeValidRefreshToken(tokenHash: string, userId?: number): Promise<boolean> {
+    const now = new Date();
+    const result = await this.refreshTokens().update(
+      {
         tokenHash,
         revokedAt: IsNull(),
-        expiresAt: MoreThan(new Date()),
+        expiresAt: MoreThan(now),
+        ...(userId !== undefined && { userId }),
       },
-    });
-  }
+      { revokedAt: now },
+    );
 
-  async revokeRefreshToken(refreshTokenId: number): Promise<void> {
-    await this.refreshTokens().update({ refreshTokenId }, { revokedAt: new Date() });
+    return result.affected === 1;
   }
 
   async revokeAllByUserId(userId: number, manager?: EntityManager): Promise<void> {

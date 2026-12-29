@@ -13,25 +13,15 @@ export class RefreshTokenService {
   }
 
   async consumeRefreshToken(rawToken: string): Promise<void> {
-    const refreshToken = await refreshTokenRepository.getValidRefreshTokenByHash(hashRefreshToken(rawToken));
+    const consumed = await refreshTokenRepository.revokeValidRefreshToken(hashRefreshToken(rawToken));
 
-    if (!refreshToken) {
+    if (!consumed) {
       throw AppError.unauthorized(AUTH_ERRORS.UNAUTHENTICATED);
     }
-
-    await refreshTokenRepository.revokeRefreshToken(refreshToken.refreshTokenId);
   }
 
   async revokePresentedToken(userId: number, rawToken: string): Promise<void> {
-    const refreshToken = await refreshTokenRepository.getValidRefreshTokenByHash(
-      hashRefreshToken(rawToken),
-    );
-
-    if (!refreshToken || refreshToken.userId !== userId) {
-      return;
-    }
-
-    await refreshTokenRepository.revokeRefreshToken(refreshToken.refreshTokenId);
+    await refreshTokenRepository.revokeValidRefreshToken(hashRefreshToken(rawToken), userId);
   }
 
   async revokeAllForUser(userId: number, manager?: EntityManager): Promise<void> {
