@@ -15,6 +15,7 @@ const getUserOwnedRestaurant = mockFn();
 const updateRestaurant = mockFn();
 const enableRestaurant = mockFn();
 const disableRestaurant = mockFn();
+const updateRestaurantStatus = mockFn();
 const getRestaurantMenus = mockFn();
 const enableRestaurantMenu = mockFn();
 const disableRestaurantMenu = mockFn();
@@ -48,6 +49,7 @@ mock.module('../../src/services/index.ts', {
       updateRestaurant,
       enableRestaurant,
       disableRestaurant,
+      updateRestaurantStatus,
     },
     restaurantMenuService: {
       createRestaurantMenu: createMenu,
@@ -189,6 +191,7 @@ const resetAllMocks = () => {
     updateRestaurant,
     enableRestaurant,
     disableRestaurant,
+    updateRestaurantStatus,
     getRestaurantMenus,
     enableRestaurantMenu,
     disableRestaurantMenu,
@@ -503,6 +506,72 @@ describe('POST /restaurants/:restaurantId/disable (integration)', () => {
     });
 
     const response = await post('/restaurants/7/disable', undefined, ownerToken());
+
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.body.message, RESTAURANT_ERRORS.NOT_OWNER);
+  });
+});
+
+describe('PATCH /restaurants/:restaurantId/status (integration)', () => {
+  beforeEach(resetAllMocks);
+
+  it('sets the status of the owned restaurant', async () => {
+    updateRestaurantStatus.mock.mockImplementation(async () => ({
+      ...registeredRestaurant(),
+      status: RestaurantStatus.OPEN,
+    }));
+
+    const response = await patch('/restaurants/7/status', { status: 'open' }, ownerToken());
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(updateRestaurantStatus.mock.calls[0].arguments, [
+      7,
+      OWNER_USER_ID,
+      RestaurantStatus.OPEN,
+    ]);
+    assert.deepEqual(response.body, {
+      success: true,
+      message: 'Restaurant status updated',
+      data: { ...restaurantBody(), status: RestaurantStatus.OPEN },
+    });
+  });
+
+  it('returns 400 for an unknown status', async () => {
+    const response = await patch('/restaurants/7/status', { status: 'opened' }, ownerToken());
+
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.body.message, RESTAURANT_ERRORS.INVALID_STATUS);
+    assert.equal(updateRestaurantStatus.mock.calls.length, 0);
+  });
+
+  it('returns 400 for a non-numeric restaurant id', async () => {
+    const response = await patch('/restaurants/abc/status', { status: 'open' }, ownerToken());
+
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.body.message, RESTAURANT_ERRORS.INVALID_ID);
+    assert.equal(updateRestaurantStatus.mock.calls.length, 0);
+  });
+
+  it('returns 401 without a token', async () => {
+    const response = await patch('/restaurants/7/status', { status: 'open' });
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(updateRestaurantStatus.mock.calls.length, 0);
+  });
+
+  it('returns 401 for a customer token', async () => {
+    const response = await patch('/restaurants/7/status', { status: 'open' }, customerToken());
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(updateRestaurantStatus.mock.calls.length, 0);
+  });
+
+  it('returns 403 when the caller does not own the restaurant', async () => {
+    updateRestaurantStatus.mock.mockImplementation(async () => {
+      throw AppError.forbidden(RESTAURANT_ERRORS.NOT_OWNER);
+    });
+
+    const response = await patch('/restaurants/7/status', { status: 'open' }, ownerToken());
 
     assert.equal(response.statusCode, 403);
     assert.equal(response.body.message, RESTAURANT_ERRORS.NOT_OWNER);

@@ -1273,7 +1273,7 @@ sequenceDiagram
 
 ### Place order
 
-`POST /orders` — validate customer identity and payload, run the Place Order Chain of Responsibility (CartHandler, RestaurantHandler, AddressHandler, PaymentMethodHandler, OrderCalculationHandler), then persist order, items, tracking, payment transaction, and clear cart lines inside an atomic write transaction.
+`POST /orders` — validate customer identity and payload, run the Place Order Chain of Responsibility (CartHandler, RestaurantHandler, AddressHandler, PaymentMethodHandler, OrderCalculationHandler), then persist order, items, tracking, payment transaction, and clear cart lines inside an atomic write transaction. A restaurant whose `status` is `busy`, `pause`, or `closed` is **409** and nothing is written.
 
 #### Flowchart
 
@@ -1297,7 +1297,9 @@ flowchart TD
 
         H2 --> H2_Check{Restaurant exists and active?}
         H2_Check -- No --> H2_Err[Return 404 Restaurant not found]
-        H2_Check -- Yes --> H3[3. AddressHandler: Validate address]
+        H2_Check -- Yes --> H2_Open{Restaurant status is open?}
+        H2_Open -- No --> H2_OpenErr[Return 409 Not accepting orders]
+        H2_Open -- Yes --> H3[3. AddressHandler: Validate address]
 
         H3 --> H3_Check{Customer address exists?}
         H3_Check -- No --> H3_Err[Return 404 Address not found]
@@ -1361,13 +1363,16 @@ sequenceDiagram
             API-->>Customer: 400 Bad Request
         else Cart items valid
             Note over Chain,Rest: 2. RestaurantHandler
-            Chain->>Rest: getActiveRestaurantById(restaurantId)
-            Rest-->>Chain: restaurant
+            Chain->>Rest: getRestaurantAcceptingOrders(restaurantId)
+            Rest-->>Chain: restaurant or error
 
             alt Restaurant not found or inactive
                 Chain-->>API: 404 Not Found (RESTAURANT_NOT_FOUND)
                 API-->>Customer: 404 Not Found
-            else Restaurant is active
+            else Restaurant status is busy, pause, or closed
+                Chain-->>API: 409 Conflict (NOT_ACCEPTING_ORDERS)
+                API-->>Customer: 409 Conflict
+            else Restaurant is active and open
                 Note over Chain,Addr: 3. AddressHandler
                 Chain->>Addr: getCustomerAddressById(customerId, addressId)
                 Addr-->>Chain: address
@@ -2046,7 +2051,7 @@ sequenceDiagram
 
 ## Restaurant
 
-A restaurant admin reads and changes the restaurant they own with a restaurant-admin Bearer access token. Another admin's restaurant is **403**. An unknown restaurant is **404**. `status` (`open`, `busy`, `pause`, `closed`) is separate from `isActive`. View, update, enable, and disable do not change `status`.
+A restaurant admin reads and changes the restaurant they own with a restaurant-admin Bearer access token. Another admin's restaurant is **403**. An unknown restaurant is **404**. `status` (`open`, `busy`, `pause`, `closed`) is separate from `isActive`. View, update, enable, and disable do not change `status`; [set restaurant status](#set-restaurant-status) does.
 
 | Use case | Endpoint | Flowchart | Sequence |
 |---|---|---|---|
@@ -2068,6 +2073,7 @@ A restaurant admin reads and changes the restaurant they own with a restaurant-a
 | [Update restaurant](#update-restaurant) | `PATCH /restaurants/:restaurantId` | [flowchart](./restaurant/update/update-restaurant-flowchart.md) | [sequence](./restaurant/update/update-restaurant-sequence-diagram.md) |
 | [Enable restaurant](#enable-restaurant) | `POST /restaurants/:restaurantId/enable` | [flowchart](./restaurant/enable/enable-restaurant-flowchart.md) | [sequence](./restaurant/enable/enable-restaurant-sequence-diagram.md) |
 | [Disable restaurant](#disable-restaurant) | `POST /restaurants/:restaurantId/disable` | [flowchart](./restaurant/disable/disable-restaurant-flowchart.md) | [sequence](./restaurant/disable/disable-restaurant-sequence-diagram.md) |
+| [Set restaurant status](#set-restaurant-status) | `PATCH /restaurants/:restaurantId/status` | [flowchart](./restaurant/set-status/set-restaurant-status-flowchart.md) | [sequence](./restaurant/set-status/set-restaurant-status-sequence-diagram.md) |
 
 ---
 
@@ -3264,6 +3270,75 @@ sequenceDiagram
             API-->>Client: 200 OK { restaurant, latitude, longitude, status, isActive }
         else restaurant is active
             Restaurants->>Store: set isActive false
+            Store-->>Restaurants: restaurant
+            Restaurants-->>API: restaurant
+            API-->>Client: 200 OK { restaurant, latitude, longitude, status, isActive }
+        end
+    end
+```
+
+---
+
+### Set restaurant status
+
+`PATCH /restaurants/:restaurantId/status` — set `status` to `open`, `busy`, `pause`, or `closed` for the restaurant owned by the authenticated admin. A new restaurant starts `closed`, so this is how its owner opens it. Customers can place orders only while `status` is `open`. `isActive` stays as it is. Sending the current status returns **200** and is not written again. A missing or non-admin token is **401**. An invalid id or status is **400**.
+
+#### Flowchart
+
+```mermaid
+flowchart TD
+    Start(["PATCH /restaurants/:restaurantId/status"]) --> Auth{Valid restaurant admin Bearer token?}
+    Auth -- No --> Res401[Return 401 Unauthorized]
+    Auth -- Yes --> Validate{Valid restaurantId and status?}
+    Validate -- No --> Res400[Return 400 Bad Request]
+    Validate -- Yes --> Load[(Load restaurant by id)]
+
+    Load --> Found{Restaurant exists?}
+    Found -- No --> Res404[Return 404 Restaurant not found]
+    Found -- Yes --> Owner{Caller owns this restaurant?}
+    Owner -- No --> Res403[Return 403 Forbidden]
+    Owner -- Yes --> Same{Already in this status?}
+    Same -- Yes --> Map[Map response including latitude and longitude]
+    Same -- No --> Save[(Set status and leave isActive unchanged)]
+    Save --> Map
+    Map --> Res200([Return 200 OK + Restaurant])
+```
+
+#### Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Restaurant Client
+    participant API as Restaurant Controller
+    participant Auth as requireRestaurantAdminAuth
+    participant Restaurants as Restaurant Service
+    participant Store as Restaurant Repository
+
+    Client->>API: PATCH /restaurants/:restaurantId/status { status }<br/>[Header: Authorization: Bearer]
+    API->>Auth: verify restaurant admin access token
+
+    alt access token missing, invalid, or not a restaurant admin
+        Auth-->>API: 401 Unauthorized
+        API-->>Client: 401 Unauthorized
+    else restaurantId or status is invalid
+        API-->>Client: 400 Bad Request
+    else valid restaurant admin
+        API->>Restaurants: updateRestaurantStatus(restaurantId, userId, status)
+        Restaurants->>Store: findById(restaurantId)
+        Store-->>Restaurants: restaurant or null
+
+        alt restaurant is null
+            Restaurants-->>API: 404 Restaurant not found
+            API-->>Client: 404 Restaurant not found
+        else caller does not own the restaurant
+            Restaurants-->>API: 403 Forbidden
+            API-->>Client: 403 Forbidden
+        else restaurant already has this status
+            Restaurants-->>API: restaurant
+            API-->>Client: 200 OK { restaurant, latitude, longitude, status, isActive }
+        else status is different
+            Restaurants->>Store: set status
             Store-->>Restaurants: restaurant
             Restaurants-->>API: restaurant
             API-->>Client: 200 OK { restaurant, latitude, longitude, status, isActive }

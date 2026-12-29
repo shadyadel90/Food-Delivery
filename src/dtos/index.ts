@@ -40,6 +40,7 @@ export {
 export { MenuParamsDto } from './restaurant/menu.params.dto';
 export { RegisterRestaurantDto } from './restaurant/register-restaurant.dto';
 export { UpdateRestaurantDto } from './restaurant/update-restaurant.dto';
+export { UpdateRestaurantStatusDto } from './restaurant/update-restaurant-status.dto';
 export { RestaurantResponseDto } from './restaurant/restaurant.response.dto';
 export { RestaurantSearchResponseDto } from './restaurant/restaurant-search.response.dto';
 export { SearchRestaurantsQueryDto } from './restaurant/search-restaurants.query.dto';

@@ -1,6 +1,7 @@
 export const RESTAURANT_ERRORS = {
   NOT_FOUND: 'Restaurant not found',
-  CLOSED: 'Restaurant is currently closed',
+  NOT_ACCEPTING_ORDERS: 'Restaurant is not accepting orders right now',
+  INVALID_STATUS: 'Status must be open, busy, pause, or closed',
   INVALID_ID: 'Restaurant id must be a positive integer',
   INVALID_MENU_ID: 'Menu id must be a positive integer',
   MENU_NOT_FOUND: 'Menu not found',

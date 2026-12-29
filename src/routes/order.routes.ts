@@ -53,7 +53,7 @@ registry.registerPath({
   tags: ['Order'],
   summary: 'Place order',
   description:
-    'Places an order from the authenticated customer cart. Requires a customer Bearer access token.',
+    'Places an order from the authenticated customer cart. The restaurant must be open; a busy, paused, or closed restaurant returns 409 and nothing is written. Requires a customer Bearer access token.',
   security: CUSTOMER_BEARER_SECURITY,
   request: {
     body: {
@@ -79,11 +79,11 @@ registry.registerPath({
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     404: {
-      description: 'Address, payment method, or restaurant not found',
+      description: 'Address, payment method, or active restaurant not found',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     409: {
-      description: 'Cart changed or was already ordered',
+      description: 'Restaurant is not open, or the cart changed or was already ordered',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
   },

@@ -1,5 +1,6 @@
 import { EntityManager, Repository } from 'typeorm';
 import { AppDataSource } from '../database/data-source';
+import { RestaurantStatus } from '../enums';
 import { Menu, Restaurant } from '../models';
 import {
   InsertRestaurantData,
@@ -111,6 +112,12 @@ export class RestaurantRepository {
 
   async setActive(restaurant: Restaurant, isActive: boolean): Promise<Restaurant> {
     restaurant.isActive = isActive;
+
+    return this.restaurants.save(restaurant);
+  }
+
+  async setStatus(restaurant: Restaurant, status: RestaurantStatus): Promise<Restaurant> {
+    restaurant.status = status;
 
     return this.restaurants.save(restaurant);
   }

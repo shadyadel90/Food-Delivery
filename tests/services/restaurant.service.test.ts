@@ -12,6 +12,7 @@ const runInTransaction = mockFn();
 const insertRestaurant = mockFn();
 const updateRestaurant = mockFn();
 const setActive = mockFn();
+const setStatus = mockFn();
 const findActiveRestaurantsWithEnabledMenu = mockFn();
 const findActiveRestaurantWithEnabledMenu = mockFn();
 const getTopRatedRestaurants = mockFn();
@@ -28,6 +29,7 @@ mock.module('../../src/repositories/restaurant.repository.ts', {
       insertRestaurant,
       updateRestaurant,
       setActive,
+      setStatus,
       findActiveRestaurantsWithEnabledMenu,
       findActiveRestaurantWithEnabledMenu,
       getTopRatedRestaurants,
@@ -94,6 +96,7 @@ beforeEach(() => {
   insertRestaurant.mock.resetCalls();
   updateRestaurant.mock.resetCalls();
   setActive.mock.resetCalls();
+  setStatus.mock.resetCalls();
   findActiveRestaurantsWithEnabledMenu.mock.resetCalls();
   findActiveRestaurantWithEnabledMenu.mock.resetCalls();
   getTopRatedRestaurants.mock.resetCalls();
@@ -410,6 +413,60 @@ describe('RestaurantService disableRestaurant', () => {
     );
 
     assert.equal(setActive.mock.calls.length, 0);
+  });
+});
+
+describe('RestaurantService updateRestaurantStatus', () => {
+  it('opens a closed restaurant and leaves isActive unchanged', async () => {
+    const inactive = { ...persistedRestaurant, isActive: false };
+    findById.mock.mockImplementation(async () => inactive);
+    setStatus.mock.mockImplementation(async () => ({ ...inactive, status: RestaurantStatus.OPEN }));
+
+    const result = await service.updateRestaurantStatus(7, 42, RestaurantStatus.OPEN);
+
+    assert.deepEqual(setStatus.mock.calls[0].arguments, [inactive, RestaurantStatus.OPEN]);
+    assert.equal(result.status, RestaurantStatus.OPEN);
+    assert.equal(result.isActive, false);
+    assert.equal(setActive.mock.calls.length, 0);
+  });
+
+  it('does not write when the status is already set', async () => {
+    findById.mock.mockImplementation(async () => persistedRestaurant);
+
+    const result = await service.updateRestaurantStatus(7, 42, RestaurantStatus.CLOSED);
+
+    assert.equal(result, persistedRestaurant);
+    assert.equal(setStatus.mock.calls.length, 0);
+  });
+
+  it('rejects a caller that does not own the restaurant', async () => {
+    findById.mock.mockImplementation(async () => persistedRestaurant);
+
+    await assert.rejects(
+      () => service.updateRestaurantStatus(7, 99, RestaurantStatus.OPEN),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.statusCode, 403);
+        assert.equal(error.message, RESTAURANT_ERRORS.NOT_OWNER);
+        return true;
+      },
+    );
+    assert.equal(setStatus.mock.calls.length, 0);
+  });
+
+  it('returns not found when the restaurant does not exist', async () => {
+    findById.mock.mockImplementation(async () => null);
+
+    await assert.rejects(
+      () => service.updateRestaurantStatus(999, 42, RestaurantStatus.OPEN),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.statusCode, 404);
+        assert.equal(error.message, RESTAURANT_ERRORS.NOT_FOUND);
+        return true;
+      },
+    );
+    assert.equal(setStatus.mock.calls.length, 0);
   });
 });
 

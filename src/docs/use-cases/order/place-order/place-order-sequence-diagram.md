@@ -35,13 +35,16 @@ sequenceDiagram
             API-->>Customer: 400 Bad Request
         else Cart items valid
             Note over Chain,Rest: 2. RestaurantHandler
-            Chain->>Rest: getActiveRestaurantById(restaurantId)
-            Rest-->>Chain: restaurant
+            Chain->>Rest: getRestaurantAcceptingOrders(restaurantId)
+            Rest-->>Chain: restaurant or error
 
             alt Restaurant not found or inactive
                 Chain-->>API: 404 Not Found (RESTAURANT_NOT_FOUND)
                 API-->>Customer: 404 Not Found
-            else Restaurant is active
+            else Restaurant status is busy, pause, or closed
+                Chain-->>API: 409 Conflict (NOT_ACCEPTING_ORDERS)
+                API-->>Customer: 409 Conflict
+            else Restaurant is active and open
                 Note over Chain,Addr: 3. AddressHandler
                 Chain->>Addr: getCustomerAddressById(customerId, addressId)
                 Addr-->>Chain: address

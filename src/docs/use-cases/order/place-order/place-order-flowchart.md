@@ -18,7 +18,9 @@ flowchart TD
 
         H2 --> H2_Check{Restaurant exists and active?}
         H2_Check -- No --> H2_Err[Return 404 Restaurant not found]
-        H2_Check -- Yes --> H3[3. AddressHandler: Validate address]
+        H2_Check -- Yes --> H2_Open{Restaurant status is open?}
+        H2_Open -- No --> H2_OpenErr[Return 409 Not accepting orders]
+        H2_Open -- Yes --> H3[3. AddressHandler: Validate address]
 
         H3 --> H3_Check{Customer address exists?}
         H3_Check -- No --> H3_Err[Return 404 Address not found]

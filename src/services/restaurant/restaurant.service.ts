@@ -42,6 +42,16 @@ export class RestaurantService {
     return restaurant;
   }
 
+  async getRestaurantAcceptingOrders(restaurantId: number): Promise<Restaurant> {
+    const restaurant = await this.getActiveRestaurantById(restaurantId);
+
+    if (restaurant.status !== RestaurantStatus.OPEN) {
+      throw AppError.conflict(RESTAURANT_ERRORS.NOT_ACCEPTING_ORDERS);
+    }
+
+    return restaurant;
+  }
+
   async getEnabledMenuOfActiveRestaurant(restaurantId: number): Promise<Menu> {
     const restaurant = await this.findActiveRestaurantWithEnabledMenu(restaurantId);
 
@@ -101,6 +111,20 @@ export class RestaurantService {
     }
 
     return restaurantRepository.setActive(restaurant, false);
+  }
+
+  async updateRestaurantStatus(
+    restaurantId: number,
+    userId: number,
+    status: RestaurantStatus,
+  ): Promise<Restaurant> {
+    const restaurant = await this.checkRestaurantIsOwnedByUser(restaurantId, userId);
+
+    if (restaurant.status === status) {
+      return restaurant;
+    }
+
+    return restaurantRepository.setStatus(restaurant, status);
   }
 
   async registerRestaurant(input: RegisterRestaurantInput): Promise<Restaurant> {
