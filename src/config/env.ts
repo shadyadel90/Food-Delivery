@@ -48,6 +48,7 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('*'),
 
   SEED_PASSWORD: z.string().optional(),
+  OTP_TEST_CODE_ENABLED: z.stringbool().default(false),
 
   TRUST_PROXY: trustProxySchema,
   RATE_LIMIT_GENERAL_WINDOW_MS: positiveInt(FIFTEEN_MINUTES_IN_MS),
@@ -98,6 +99,7 @@ export const env = {
   },
   corsOrigin: value.CORS_ORIGIN,
   seedPassword: value.SEED_PASSWORD,
+  otpTestCodeEnabled: value.OTP_TEST_CODE_ENABLED && value.NODE_ENV !== 'production',
   trustProxy: value.TRUST_PROXY,
   deviceIdSecret:
     value.DEVICE_ID_SECRET ??

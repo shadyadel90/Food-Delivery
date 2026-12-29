@@ -449,7 +449,9 @@ flowchart TD
     CustomerExists -- Yes --> AlreadyVerified{Phone already verified?}
     AlreadyVerified -- Yes --> Res409[Return 409 Conflict]
 
-    AlreadyVerified -- No --> LoadOTP[(Fetch latest unused OTP)]
+    AlreadyVerified -- No --> DevBypass{OTP_TEST_CODE_ENABLED is on, not production, and code is 123456?}
+    DevBypass -- Yes --> MarkVerified
+    DevBypass -- No --> LoadOTP[(Fetch latest unused OTP)]
     LoadOTP --> CheckOTPExists{OTP exists and not expired?}
     CheckOTPExists -- No --> Res400Expired[Return 400 Bad Request: Request a new code]
 

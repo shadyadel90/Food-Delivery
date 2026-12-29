@@ -29,7 +29,7 @@ export class OtpService {
   }
 
   async verifyOtp(userId: number, code: string): Promise<void> {
-    if (env.isDevelopment && code === OTP_DEV_BYPASS_CODE) {
+    if (env.otpTestCodeEnabled && code === OTP_DEV_BYPASS_CODE) {
       await this.consumeLatestUnusedOtp(userId);
       return;
     }

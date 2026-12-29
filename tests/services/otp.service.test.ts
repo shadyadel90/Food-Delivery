@@ -8,6 +8,7 @@ import { mockFn } from '../helpers/mock-fn';
 
 const env = {
   isDevelopment: true,
+  otpTestCodeEnabled: true,
   jwt: { accessSecret: 'test_access_secret_must_be_32_chars' },
 };
 
@@ -55,7 +56,7 @@ const assertAppError = (statusCode: number, message: string) => (error: unknown)
 
 describe('OtpService.verifyOtp', () => {
   beforeEach(() => {
-    env.isDevelopment = true;
+    env.otpTestCodeEnabled = true;
     getLatestUnusedOtpByUserId.mock.resetCalls();
     markOtpAsUsed.mock.resetCalls();
     incrementOtpAttempts.mock.resetCalls();
@@ -63,14 +64,14 @@ describe('OtpService.verifyOtp', () => {
     markOtpAsUsed.mock.mockImplementation(async () => undefined);
   });
 
-  it('accepts the static bypass code in development', async () => {
+  it('accepts the test code when the setting is on', async () => {
     await service.verifyOtp(9, OTP_DEV_BYPASS_CODE);
 
     assert.deepEqual(markOtpAsUsed.mock.calls[0].arguments, [11]);
     assert.equal(incrementOtpAttempts.mock.calls.length, 0);
   });
 
-  it('accepts the static bypass code in development when no OTP is stored', async () => {
+  it('accepts the test code when the setting is on and no OTP is stored', async () => {
     getLatestUnusedOtpByUserId.mock.mockImplementation(async () => null);
 
     await service.verifyOtp(9, OTP_DEV_BYPASS_CODE);
@@ -78,13 +79,15 @@ describe('OtpService.verifyOtp', () => {
     assert.equal(markOtpAsUsed.mock.calls.length, 0);
   });
 
-  it('rejects the static bypass code when not in development', async () => {
-    env.isDevelopment = false;
+  it('rejects the test code and counts an attempt when the setting is off, even in development', async () => {
+    env.otpTestCodeEnabled = false;
 
     await assert.rejects(
       () => service.verifyOtp(9, OTP_DEV_BYPASS_CODE),
       assertAppError(400, AUTH_ERRORS.INCORRECT_CODE),
     );
+    assert.deepEqual(incrementOtpAttempts.mock.calls[0].arguments, [11]);
     assert.equal(incrementOtpAttempts.mock.calls.length, 1);
+    assert.equal(markOtpAsUsed.mock.calls.length, 0);
   });
 });

@@ -29,6 +29,12 @@ const signRefreshToken = mockFn();
 const getAccessExpiresInSeconds = mockFn();
 const verifyRefreshToken = mockFn();
 const parseUserIdFromSub = mockFn();
+const logInfo = mockFn();
+const env = { isDevelopment: false, otpTestCodeEnabled: false };
+
+mock.module('../../src/config/index.ts', {
+  namedExports: { env },
+});
 
 mock.module('../../src/services/user.service.ts', {
   namedExports: {
@@ -103,7 +109,7 @@ mock.module('../../src/shared/jwt.ts', {
 mock.module('../../src/shared/index.ts', {
   namedExports: {
     comparePassword,
-    logger: { info: mockFn() },
+    logger: { info: logInfo },
   },
 });
 
@@ -169,14 +175,46 @@ describe('CustomerAuthService', () => {
       getAccessExpiresInSeconds,
       verifyRefreshToken,
       parseUserIdFromSub,
+      logInfo,
     ]) {
       fn.mock.resetCalls();
     }
 
+    env.isDevelopment = false;
+    env.otpTestCodeEnabled = false;
     signAccessToken.mock.mockImplementation(() => 'access-token');
     signRefreshToken.mock.mockImplementation(() => 'refresh-token');
     getAccessExpiresInSeconds.mock.mockImplementation(() => 900);
     insertRefreshToken.mock.mockImplementation(async () => undefined);
+  });
+
+  describe('OTP log line', () => {
+    const resendAndReadLog = async () => {
+      getCustomerById.mock.mockImplementation(async () => customer);
+      createOtp.mock.mockImplementation(async () => ({ code: '654321' }));
+      await service.resendOtp({ customerId: 4 });
+
+      return logInfo.mock.calls.map((call) => call.arguments[0]);
+    };
+
+    it('prints only the real code in development when the test code is off', async () => {
+      env.isDevelopment = true;
+
+      assert.deepEqual(await resendAndReadLog(), ['OTP for +970599000001: 654321']);
+    });
+
+    it('mentions the test code in development when the setting is on', async () => {
+      env.isDevelopment = true;
+      env.otpTestCodeEnabled = true;
+
+      assert.deepEqual(await resendAndReadLog(), [
+        'OTP for +970599000001: 654321 (test code: 123456)',
+      ]);
+    });
+
+    it('prints no code outside development', async () => {
+      assert.deepEqual(await resendAndReadLog(), []);
+    });
   });
 
   describe('registerCustomer', () => {
