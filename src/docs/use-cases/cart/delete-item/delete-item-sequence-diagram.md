@@ -18,7 +18,9 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: removeItem(customerId, itemId)
-        Cart->>Store: getCartByCustomerIdWithItem(customerId, itemId)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Cart->>Store: findCartItem(cartId, itemId)
         Store-->>Cart: cart + line or missing
 
         alt cart not found

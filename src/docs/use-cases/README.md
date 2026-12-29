@@ -23,7 +23,7 @@ Cart endpoints use a customer Bearer access token. The cart is loaded by `custom
 
 ### Add item
 
-`POST /cart/items` — get or create the customer cart, reject mixed-restaurant carts, then add or increment the item.
+`POST /cart/items` — get or create the customer cart, reject mixed-restaurant carts, dishes customers cannot see and more than 99 of one dish, then add or increment the item.
 
 #### Flowchart
 
@@ -33,16 +33,22 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> ValidateInput{Valid itemId?}
+    Active -- Yes --> ValidateInput{Valid itemId and quantity 1 to 99?}
 
     ValidateInput -- Invalid --> Res400[Return 400 Bad Request]
-    ValidateInput -- Valid --> LoadCart[(Get or create cart by customerId)]
+    ValidateInput -- Valid --> LoadCart[(Get or create cart and lock its row)]
 
-    LoadCart --> CheckRestMatch{Cart has items from different restaurant?}
+    LoadCart --> CheckDish{Dish exists?}
+    CheckDish -- No --> Res404[Return 404 Item not found]
+    CheckDish -- Yes --> CheckVisible{Dish available, menu enabled and a category active?}
+    CheckVisible -- No --> Res409[Return 409 Item is unavailable]
+    CheckVisible -- Yes --> CheckRestMatch{Cart has items from different restaurant?}
     CheckRestMatch -- Yes --> ResError[Throw restaurant conflict]
     CheckRestMatch -- No --> CheckItemInCart{Item already in cart?}
 
-    CheckItemInCart -- Yes --> IncrQty[Increment item quantity]
+    CheckItemInCart -- Yes --> CheckMax{New quantity over 99?}
+    CheckMax -- Yes --> Res400Max[Return 400 At most 99 of one item]
+    CheckMax -- No --> IncrQty[Increment item quantity]
     CheckItemInCart -- No --> PushItem[Insert new cart line]
 
     IncrQty --> BuildResponse[Load lines + compute subtotal]
@@ -61,7 +67,7 @@ sequenceDiagram
     participant Cart as Cart Service
     participant Store as Cart Repository
 
-    Client->>API: POST /cart/items { itemId }<br/>[Header: Authorization: Bearer]
+    Client->>API: POST /cart/items { itemId, quantity }<br/>[Header: Authorization: Bearer]
     API->>Auth: verify access token and load active customer
 
     alt access token missing or invalid
@@ -71,15 +77,18 @@ sequenceDiagram
         Auth-->>API: 403 Forbidden
         API-->>Client: 403 Forbidden
     else valid customer
-        API->>Cart: addItem(customerId, itemId)
-        Cart->>Store: findByCustomerId(customerId)
-        Store-->>Cart: cart or null
+        API->>Cart: addItem(customerId, itemId, quantity)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Store-->>Cart: locked cart or null
 
         alt no cart
             Cart->>Store: insertCustomerCart(customerId)
-            Store-->>Cart: cart
+            Cart->>Store: lockByCustomerId(customerId)
+            Store-->>Cart: locked cart
         end
 
+        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99: 400
         Cart->>Store: add or increment line
         Cart->>Store: getCartItems(cartId)
         Store-->>Cart: lines
@@ -151,7 +160,7 @@ sequenceDiagram
 
 ### Edit item
 
-`PATCH /cart/items/:itemId` — set quantity; `quantity == 0` removes the line.
+`PATCH /cart/items/:itemId` — set quantity from 0 to 99; `quantity == 0` removes the line.
 
 #### Flowchart
 
@@ -161,10 +170,10 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> ValidateInput{Valid quantity >= 0?}
+    Active -- Yes --> ValidateInput{Quantity from 0 to 99?}
 
     ValidateInput -- Invalid --> Res400[Return 400 Bad Request]
-    ValidateInput -- Valid --> LoadCart[(Fetch cart line by customerId + itemId)]
+    ValidateInput -- Valid --> LoadCart[(Lock cart, then fetch the line by itemId)]
 
     LoadCart --> CartFound{Cart exists?}
     CartFound -- No --> Res404Cart[Return 404 Cart not found]
@@ -202,7 +211,9 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: editItem(customerId, itemId, quantity)
-        Cart->>Store: getCartByCustomerIdWithItem(customerId, itemId)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Cart->>Store: findCartItem(cartId, itemId)
         Store-->>Cart: cart + line or missing
 
         alt cart not found
@@ -275,7 +286,9 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: removeItem(customerId, itemId)
-        Cart->>Store: getCartByCustomerIdWithItem(customerId, itemId)
+        Note over Cart,Store: One transaction
+        Cart->>Store: lockByCustomerId(customerId)
+        Cart->>Store: findCartItem(cartId, itemId)
         Store-->>Cart: cart + line or missing
 
         alt cart not found
@@ -307,7 +320,7 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> LoadCart[(Fetch cart by customerId)]
+    Active -- Yes --> LoadCart[(Lock cart by customerId)]
 
     LoadCart --> CartFound{Cart exists?}
     CartFound -- No --> Res200Empty([Return 200 OK empty cart])
@@ -337,7 +350,7 @@ sequenceDiagram
         API-->>Client: 403 Forbidden
     else valid customer
         API->>Cart: clearCart(customerId)
-        Cart->>Store: findByCustomerId(customerId)
+        Cart->>Store: lockByCustomerId(customerId)
         Store-->>Cart: cart or null
 
         alt cart exists
@@ -1275,7 +1288,7 @@ sequenceDiagram
 
 ### Place order
 
-`POST /orders` — validate customer identity and payload, run the Place Order Chain of Responsibility (CartHandler, RestaurantHandler, AddressHandler, PaymentMethodHandler, OrderCalculationHandler), then persist order, items, tracking, payment transaction, and clear cart lines inside an atomic write transaction. A restaurant whose `status` is `busy`, `pause`, or `closed` is **409** and nothing is written.
+`POST /orders` — validate customer identity and payload, run the Place Order Chain of Responsibility (CartHandler, RestaurantHandler, AddressHandler, PaymentMethodHandler, OrderCalculationHandler), then lock the cart, compare prices and lines again, and write the order, items, tracking and payment in the same transaction. If a price changed, the answer is **409**, no order is made and the cart holds the current prices. A restaurant whose `status` is `busy`, `pause`, or `closed` is **409** and nothing is written.
 
 #### Flowchart
 
@@ -1293,7 +1306,7 @@ flowchart TD
         F --> H1[1. CartHandler: Load customer cart]
         H1 --> H1_Check{Cart exists and has items?}
         H1_Check -- No --> H1_Err[Return 400 Empty cart]
-        H1_Check -- Yes --> H1_Avail{All items available?}
+        H1_Check -- Yes --> H1_Avail{Every dish available, menu enabled and a category active?}
         H1_Avail -- No --> H1_AvailErr[Return 400 Items unavailable]
         H1_Avail -- Yes --> H2[2. RestaurantHandler: Validate restaurant]
 
@@ -1314,11 +1327,14 @@ flowchart TD
 
     H5 --> TX[Begin Database Transaction]
 
-    subgraph Persistence [Write-Only Transaction]
-        TX --> W1[Clear cart lines]
-        W1 --> W1_Check{As many lines cleared as were priced?}
-        W1_Check -- No --> W1_Err[Roll back, return 409 Cart changed or already ordered]
-        W1_Check -- Yes --> W2[Insert Order with PENDING status & address snapshot]
+    subgraph Persistence [One Transaction]
+        TX --> L1[Lock the cart row]
+        L1 --> L2{Any price different from the menu?}
+        L2 -- Yes --> L2_Err[Save current prices in the cart, return 409 Price changed]
+        L2 -- No --> L3{Same lines as the ones checked?}
+        L3 -- No --> L3_Err[Roll back, return 409 Cart changed or already ordered]
+        L3 -- Yes --> W1[Clear cart lines]
+        W1 --> W2[Insert Order with PENDING status & address snapshot]
         W2 --> W3[Insert Order Items snapshot records]
         W3 --> W4[Insert initial OrderTracking record PENDING]
         W4 --> W5[Insert Payment Transaction PENDING with idempotency key]
@@ -1398,11 +1414,17 @@ sequenceDiagram
                         Chain->>Chain: Build order item snapshot data
                         Chain-->>Orders: Populated PlaceOrderContext
 
-                        Note over Orders,DB: Write-Only Database Transaction
+                        Note over Orders,DB: One Database Transaction
                         Orders->>DB: BEGIN TRANSACTION (runInTransaction)
+                        Orders->>Cart: lockCart(customerId, manager)
+                        Cart->>DB: select cart for update
+                        Orders->>Cart: refreshChangedPrices(cartId, manager)
+                        Cart->>DB: update lines whose price differs from the menu
+                        Note over Orders,Cart: A line changed: commit the prices, write no order, 409 Conflict (PRICE_CHANGED)
+                        Orders->>Cart: getCartWithItemsByCustomerId(customerId, manager)
+                        Note over Orders,Cart: Different from the lines checked: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>Cart: clearCartLines(cartId, manager)
                         Cart->>DB: delete cart items
-                        Note over Orders,Cart: Fewer or more lines than priced: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)
                         DB-->>Orders: order (orderId)
                         Orders->>DB: insertOrderItems(orderId, orderItems)

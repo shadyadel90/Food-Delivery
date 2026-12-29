@@ -4,16 +4,22 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> ValidateInput{Valid itemId?}
+    Active -- Yes --> ValidateInput{Valid itemId and quantity 1 to 99?}
 
     ValidateInput -- Invalid --> Res400[Return 400 Bad Request]
-    ValidateInput -- Valid --> LoadCart[(Get or create cart by customerId)]
+    ValidateInput -- Valid --> LoadCart[(Get or create cart and lock its row)]
 
-    LoadCart --> CheckRestMatch{Cart has items from different restaurant?}
+    LoadCart --> CheckDish{Dish exists?}
+    CheckDish -- No --> Res404[Return 404 Item not found]
+    CheckDish -- Yes --> CheckVisible{Dish available, menu enabled and a category active?}
+    CheckVisible -- No --> Res409[Return 409 Item is unavailable]
+    CheckVisible -- Yes --> CheckRestMatch{Cart has items from different restaurant?}
     CheckRestMatch -- Yes --> ResError[Return 409 Conflict]
     CheckRestMatch -- No --> CheckItemInCart{Item already in cart?}
 
-    CheckItemInCart -- Yes --> IncrQty[Increment item quantity]
+    CheckItemInCart -- Yes --> CheckMax{New quantity over 99?}
+    CheckMax -- Yes --> Res400Max[Return 400 At most 99 of one item]
+    CheckMax -- No --> IncrQty[Increment item quantity]
     CheckItemInCart -- No --> PushItem[Insert new cart line]
 
     IncrQty --> BuildResponse[Load lines + compute subtotal]

@@ -4,7 +4,7 @@ flowchart TD
     Auth -- No --> Res401[Return 401 Unauthorized]
     Auth -- Yes --> Active{Account active and phone verified?}
     Active -- No --> Res403[Return 403 Forbidden]
-    Active -- Yes --> LoadCart[(Fetch cart by customerId)]
+    Active -- Yes --> LoadCart[(Lock cart by customerId)]
 
     LoadCart --> CartFound{Cart exists?}
     CartFound -- No --> Res200Empty([Return 200 OK empty cart])

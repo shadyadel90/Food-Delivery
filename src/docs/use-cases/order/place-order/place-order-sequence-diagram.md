@@ -66,11 +66,17 @@ sequenceDiagram
                         Chain->>Chain: Build order item snapshot data
                         Chain-->>Orders: Populated PlaceOrderContext
 
-                        Note over Orders,DB: Write-Only Database Transaction
+                        Note over Orders,DB: One Database Transaction
                         Orders->>DB: BEGIN TRANSACTION (runInTransaction)
+                        Orders->>Cart: lockCart(customerId, manager)
+                        Cart->>DB: select cart for update
+                        Orders->>Cart: refreshChangedPrices(cartId, manager)
+                        Cart->>DB: update lines whose price differs from the menu
+                        Note over Orders,Cart: A line changed: commit the prices, write no order, 409 Conflict (PRICE_CHANGED)
+                        Orders->>Cart: getCartWithItemsByCustomerId(customerId, manager)
+                        Note over Orders,Cart: Different from the lines checked: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>Cart: clearCartLines(cartId, manager)
                         Cart->>DB: delete cart items
-                        Note over Orders,Cart: Fewer or more lines than priced: roll back, 409 Conflict (CART_CHANGED)
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)
                         DB-->>Orders: order (orderId)
                         Orders->>DB: insertOrderItems(orderId, orderItems)

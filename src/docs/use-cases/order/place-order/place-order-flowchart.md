@@ -12,7 +12,7 @@ flowchart TD
         F --> H1[1. CartHandler: Load customer cart]
         H1 --> H1_Check{Cart exists and has items?}
         H1_Check -- No --> H1_Err[Return 400 Empty cart]
-        H1_Check -- Yes --> H1_Avail{All items available?}
+        H1_Check -- Yes --> H1_Avail{Every dish available, menu enabled and a category active?}
         H1_Avail -- No --> H1_AvailErr[Return 400 Items unavailable]
         H1_Avail -- Yes --> H2[2. RestaurantHandler: Validate restaurant]
 
@@ -33,11 +33,14 @@ flowchart TD
 
     H5 --> TX[Begin Database Transaction]
 
-    subgraph Persistence [Write-Only Transaction]
-        TX --> W1[Clear cart lines]
-        W1 --> W1_Check{As many lines cleared as were priced?}
-        W1_Check -- No --> W1_Err[Roll back, return 409 Cart changed or already ordered]
-        W1_Check -- Yes --> W2[Insert Order with PENDING status & address snapshot]
+    subgraph Persistence [One Transaction]
+        TX --> L1[Lock the cart row]
+        L1 --> L2{Any price different from the menu?}
+        L2 -- Yes --> L2_Err[Save current prices in the cart, return 409 Price changed]
+        L2 -- No --> L3{Same lines as the ones checked?}
+        L3 -- No --> L3_Err[Roll back, return 409 Cart changed or already ordered]
+        L3 -- Yes --> W1[Clear cart lines]
+        W1 --> W2[Insert Order with PENDING status & address snapshot]
         W2 --> W3[Insert Order Items snapshot records]
         W3 --> W4[Insert initial OrderTracking record PENDING]
         W4 --> W5[Insert Payment Transaction PENDING with idempotency key]
