@@ -54,7 +54,7 @@ sequenceDiagram
                     API-->>Customer: 404 Not Found
                 else Address is valid
                     Note over Chain,Pay: 4. PaymentMethodHandler
-                    Chain->>Pay: getActiveById(paymentMethodId)
+                    Chain->>Pay: getActivePaymentMethodById(paymentMethodId)
                     Pay-->>Chain: paymentMethod
 
                     alt Payment method not found or inactive
