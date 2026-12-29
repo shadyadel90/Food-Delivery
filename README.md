@@ -8,121 +8,123 @@
 <h1 align="center">Food Delivery API</h1>
 
 <p align="center">
-  The part of a food app you never see:<br>the cart, the order, the rider on the way, and the numbers at the end of the day.
+  <b>The backend of a food delivery app, built by a team.</b><br>
+  Customers order, restaurants run their menus, and admins follow the numbers.
 </p>
 
 <p align="center">
-  <a href="docs/full-tour.mp4"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/film-dark.svg"><img src="docs/readme/film-light.svg" height="56" alt="Watch the tour, two and a half minutes with sound"></picture></a>
-  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/try-dark.svg"><img src="docs/readme/try-light.svg" height="56" alt="Run it"></picture></a>
+  <a href="#my-part">My part</a> &nbsp;·&nbsp; <a href="#how-it-is-built">How it is built</a> &nbsp;·&nbsp; <a href="#quick-start">Run it</a>
 </p>
 
 <p align="center">
-  <b>This is a team project.</b> The team's original is <a href="https://github.com/abdullahashraf-dev/Food-Delivery">abdullahashraf-dev/Food-Delivery</a>. This is Shady's own copy of it.<br>
-  Shady wrote cart viewing and removal, saved addresses, order history, tracking, cancelling and rating, account features, and the admin dashboard with its reports. <a href="#my-part">The full list, with commits</a>.
+  <sub>I'm Shady Adel, and this is my own copy. The team's original is <a href="https://github.com/abdullahashraf-dev/Food-Delivery">abdullahashraf-dev/Food-Delivery</a>.</sub>
 </p>
 
-<p align="center">
-  <sub>Node.js and TypeScript. 75 endpoints for customers, restaurants and admins. The film was made on 25 December 2026, so it still says 74 endpoints and 407 tests.</sub>
-</p>
+## Three taps, one order
 
-<br>
+You're hungry and the wifi is slow, so you tap "Place order" three times. One dinner arrives, not three.
 
-### Dinner, from the sofa.
+<img src="docs/images/one-order.gif" width="100%" alt="Terminal recording: three orders sent at the same moment. Two get 409 and one gets 201">
 
-<p align="center">
-  <img src="docs/images/order.gif" width="300" alt="Picking a dish, ordering and following the delivery">
-</p>
+This is a real run of the API. The first order takes the cart, and the other two get `409`.
 
-<br>
+## What it does
 
-### The same dinner, from the kitchen and the office.
+75 endpoints, for three kinds of people:
 
-<img src="docs/images/dashboards.gif" width="100%" alt="A new order is accepted and the admin totals go up">
+- **Customers:** accounts, saved addresses, a cart, orders, tracking and ratings
+- **Restaurant owners:** their restaurant, its menus, opening and closing, and incoming orders
+- **Admins:** a dashboard and CSV reports
 
-<sub>These screens are a design preview made on top of the API, not a built app. The dashboard figures match the fields that `/dashboard` returns. All names and numbers are sample data.</sub>
+And it takes care of the awkward moments:
 
-## Your turn
-
-**You're hungry and the wifi is slow. You tap "Place order" three times at once. How many dinners arrive?**
-
-<details>
-<summary>Say it out loud, then open this</summary>
-<br>
-
-**One.** This is a real run of the API: two taps get `409`, one gets `201`.<br><br>
-
-<img src="docs/images/one-order.gif" width="100%" alt="Terminal recording: two requests get 409, one gets 201">
-
-</details>
+- **The price changed.** Checkout stops, the cart shows the new price, and the customer decides.
+- **The restaurant closed.** It takes no orders until its owner opens it again.
+- **Cancel and confirm arrive together.** Only one of them wins.
+- **A sign-in code is used twice at once.** It opens one session.
 
 ## My part
 
-I worked on the customer and admin side:
+I built these, on the customer and admin side:
 
-- Cart: viewing it and removing items (`9334934`, `564c6b6`, `b0ed118`)
-- Saved addresses (`0f2a82c`)
-- Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests (`7dca120`, `de76f17`, `6d6622f`, `3575a7e`)
-- Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code (`dc7e984`, `ae869f3`, `1c0264f`, `327e636`, `ca3020e`, `51314d5`)
-- Admin sign-in, dashboard and CSV reports (`2ce0c30`)
-- The team's GitHub Flow guide (`3be33c4`) and this README's design (`4671135`, with Claude)
+- **Cart:** viewing it and removing items
+- **Orders:** checkout summary, order history for restaurants, status, tracking, cancelling and rating
+- **Accounts:** profile, password reset, sign-in by code, logout, and turning an account off and on
+- **Addresses:** saved delivery addresses
+- **Admin:** sign-in, the dashboard and CSV reports
 
-The rest is the team's work. The fixes added in this copy were written with Claude; [who did what, by commit](docs/project/sprints.md).
+The rest is the team's work. The fixes made only in this copy, including the one-order rule and the four awkward moments above, were written with Claude. [Who did what, commit by commit](docs/project/sprints.md).
+
+## How it is built
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/readme/layers-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/readme/layers-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/layers-wide-dark.svg">
+  <img src="docs/readme/layers-wide-light.svg" width="100%" alt="A request goes through five steps: route, controller, service, repository, and PostgreSQL with PostGIS">
+</picture>
+
+Each layer talks only to the next one, and a check fails if the code skips a step.
+
+**Built with** Node.js, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT and Docker.
+
+**Checked with** 565 automated tests. Nine key database queries were also run with 100,000 orders on 29 December 2026, and all stayed within their time limits.
+
+The reasons behind the main choices are in the [decision records](docs/project/adr/README.md).
 
 ## Quick start
 
+You need Docker.
+
 ```bash
-cp .env.example .env          # then set SEED_PASSWORD
+git clone https://github.com/shadyadel90/Food-Delivery.git
+cd Food-Delivery
+cp .env.example .env          # then set SEED_PASSWORD, 8 characters or more
 docker compose up --build
+```
+
+In a second terminal:
+
+```bash
 docker compose exec api pnpm migrate
 docker compose exec api pnpm seed
 ```
 
-The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for local use only.
+Open `localhost:3000/api/v1/docs` to try every endpoint. The seed adds sample data for local use only.
 
-No text messages are sent, so read sign-in codes in the API log: `docker compose logs api | grep OTP`. To accept the test code `123456` as well, set `OTP_TEST_CODE_ENABLED=true` in `.env`. It is off by default and never works in production.
-
-A new restaurant starts closed. Its owner opens it with `PATCH /restaurants/{restaurantId}/status`, and orders are refused with `409` until then.
+No text messages are sent, so sign-in codes appear in the API log: `docker compose logs api | grep OTP`.
 
 ## Not built yet
 
 - Online payment
 - Sending sign-in codes by SMS
+- An app. This project is the backend only
 
-## Project documents
+[Known gaps](docs/project/analysis-gap.md) lists the rest.
 
-[Scope](docs/project/scope.md) · [Timeline](docs/project/sprints.md) · [Implementation](docs/project/implementation.md) · [Design](docs/project/implementation-design.md) · [Plan](docs/project/implementation-plan.md) · [Tests](docs/project/tests.md) · [Handoff](docs/project/handoff.md) · [Known gaps](docs/project/analysis-gap.md) · [Decisions](docs/project/adr/README.md)
+## What an app on top could look like
 
-## Look inside
+**This is a design preview, not a built app.** It was made with Claude to show what the API is for. All names and numbers are sample data.
+
+<p align="center">
+  <img src="docs/images/order.gif" width="260" alt="Design preview: picking a dish, ordering and following the delivery">
+</p>
 
 <details>
-<summary><b>What it does, and what it is built with</b></summary>
+<summary><b>More of the design, and a short film</b></summary>
 <br>
 
-75 endpoints under `/api/v1`, for three kinds of people:
+![Design preview: admin and restaurant dashboards, on desktop and phone](docs/images/dashboards.webp)
 
-- **Customers:** accounts, saved addresses, cart, orders, tracking and ratings
-- **Restaurant owners:** their restaurants, opening and closing, menus and incoming orders
-- **Admins:** sign-in, a dashboard and CSV reports
+![Design preview: ten customer screens for iPhone and Android](docs/images/screens.webp)
 
-**Built with.** Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
-
-PostGIS is required because `restaurant.geoLocation` is a `geography` column. Environment variables are checked with zod, and the app stops at startup if one is missing.
+[Watch the film](docs/full-tour.mp4), two and a half minutes with sound. It was made on 25 December 2026, so its endpoint and test counts are older than this page.
 
 </details>
 
-<details>
-<summary><b>Every screen of the design</b></summary>
-<br>
+## More detail
 
-The project is a backend. The phone screens and dashboards are a design preview made on top of it, not a built app. The dashboard figures match the fields that `/dashboard` returns, and all names and numbers are sample data.
-
-![Admin and restaurant dashboards, on desktop and phone](docs/images/dashboards.webp)
-
-![Ten customer screens for iPhone and Android](docs/images/screens.webp)
-
-How we work: open an issue, branch from `main`, open a pull request. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-</details>
+**Documents:** [Scope](docs/project/scope.md) · [Timeline](docs/project/sprints.md) · [Implementation](docs/project/implementation.md) · [Design](docs/project/implementation-design.md) · [Plan](docs/project/implementation-plan.md) · [Tests](docs/project/tests.md) · [Handoff](docs/project/handoff.md) · [Contributing](CONTRIBUTING.md)
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -212,6 +214,10 @@ pnpm test               # unit and integration tests
 Pre-commit (Husky) runs `pnpm lint`, `pnpm lint:arch`, `pnpm typecheck`, and `pnpm test`. After `pnpm install` on a clone, the hook is installed automatically.
 
 `pnpm lint:arch` fails if a service talks to TypeORM/`AppDataSource`, imports another module’s repository, a controller/route skips down to the database, or a named type/interface is declared in a repository or service.
+
+To accept the test code `123456` as well as the real sign-in codes, set `OTP_TEST_CODE_ENABLED=true` in `.env`. It is off by default and never works in production.
+
+A new restaurant starts closed. Its owner opens it with `PATCH /restaurants/{restaurantId}/status`.
 
 Seed is idempotent. It creates:
 

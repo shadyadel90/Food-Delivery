@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 716" width="600" height="716" role="img" aria-label="A request goes through five steps: route, controller, service, repository, and PostgreSQL with PostGIS" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<rect width="600" height="716" rx="24" fill="#f0ebe7"/>
+<rect x="60" y="30" width="480" height="96" rx="14" fill="#ffffff"/>
+<text x="300" y="72" text-anchor="middle" font-size="32" font-weight="600" fill="#352f2d">Route</text>
+<text x="300" y="106" text-anchor="middle" font-size="26" fill="#6b615d">checks the request</text>
+<path d="M300 134V162M290 152L300 162L310 152" fill="none" stroke="#8a5a5c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="170" width="480" height="96" rx="14" fill="#ffffff"/>
+<text x="300" y="212" text-anchor="middle" font-size="32" font-weight="600" fill="#352f2d">Controller</text>
+<text x="300" y="246" text-anchor="middle" font-size="26" fill="#6b615d">reads it, answers it</text>
+<path d="M300 274V302M290 292L300 302L310 292" fill="none" stroke="#8a5a5c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="310" width="480" height="96" rx="14" fill="#ffffff"/>
+<text x="300" y="352" text-anchor="middle" font-size="32" font-weight="600" fill="#352f2d">Service</text>
+<text x="300" y="386" text-anchor="middle" font-size="26" fill="#6b615d">holds the rules</text>
+<path d="M300 414V442M290 432L300 442L310 432" fill="none" stroke="#8a5a5c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="450" width="480" height="96" rx="14" fill="#ffffff"/>
+<text x="300" y="492" text-anchor="middle" font-size="32" font-weight="600" fill="#352f2d">Repository</text>
+<text x="300" y="526" text-anchor="middle" font-size="26" fill="#6b615d">reads and saves</text>
+<path d="M300 554V582M290 572L300 582L310 572" fill="none" stroke="#8a5a5c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="590" width="480" height="96" rx="14" fill="#8a5a5c"/>
+<text x="300" y="632" text-anchor="middle" font-size="32" font-weight="600" fill="#fff">PostgreSQL</text>
+<text x="300" y="666" text-anchor="middle" font-size="26" fill="#fff">with PostGIS</text>
+</svg>
