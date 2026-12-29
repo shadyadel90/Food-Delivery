@@ -1,10 +1,10 @@
 # Handoff
 
-For whoever picks this up next: where the branch stands, how to run it, and what to do before showing it to the world.
+For whoever picks this up next: where the work stands, how to run it, and what to do before a deployment.
 
-## Where the branch stands
+## Where the work stands
 
-The branch to try is `claude/optimistic-dirac-h9io3a`. It holds everything from `claude/beautiful-brahmagupta-yrsw3s`, plus eight fixes and three smaller ones. It starts from this copy's `main` (`4671135`) and is not merged. It adds:
+Everything is on `main`. The branch `claude/optimistic-dirac-h9io3a` was merged on 2026-12-29 with the merge commit `2b52aac`, which keeps every author's commits. `main` was at `4671135` before. The merge added:
 
 - `7e8fc61`: the team's `main` as of `881f8fb`, with every author's commits kept
 - `d004a86`: API docs that point the admin sign-in at `SEED_PASSWORD`
@@ -14,7 +14,7 @@ The branch to try is `claude/optimistic-dirac-h9io3a`. It holds everything from 
 - `aa95cc7`: place-order diagrams that show the cart being cleared first
 - `e14f44a`: PostGIS runs as `linux/amd64`, because its image has no Apple-chip version
 
-The eight fixes, asked for before the merge:
+Eight fixes, asked for before the merge:
 
 - `6819ef9`: a sign-in code opens only one session
 - `8af9840`: dishes from a disabled menu or category are refused
@@ -40,12 +40,12 @@ The checks passed. Results, and what was not checked, are in [tests.md](tests.md
 These steps worked on Linux with one Dockerfile line replaced, but have not been tried exactly as written, or on a Mac. See [tests.md](tests.md#not-covered).
 
 ```bash
-git fetch origin
-git checkout claude/optimistic-dirac-h9io3a
+git clone https://github.com/shadyadel90/Food-Delivery.git
+cd Food-Delivery
 cp .env.example .env          # skip this if you already have a .env
 ```
 
-Open `.env` and set `SEED_PASSWORD` to a password of at least 8 characters. Then:
+If you already have a copy, run `git checkout main` and `git pull` instead of cloning. Open `.env` and set `SEED_PASSWORD` to a password of at least 8 characters. Then:
 
 ```bash
 docker compose up --build
@@ -96,7 +96,7 @@ To use 123456 instead, set `OTP_TEST_CODE_ENABLED=true` in `.env` and run `docke
 
 ## A database you already have
 
-- Run `pnpm migrate`. Compared with this copy's `main`, the branch adds four migrations. Two only add indexes: [cart items](../../src/database/migrations/1789600000000-AddCartItemCartIdIndex.ts) and [dashboard dates](../../src/database/migrations/1795737600000-AddOrderWindowExpressionIndexes.ts).
+- Run `pnpm migrate`. Compared with `main` before the merge (`4671135`), there are four new migrations. Two only add indexes: [cart items](../../src/database/migrations/1789600000000-AddCartItemCartIdIndex.ts) and [dashboard dates](../../src/database/migrations/1795737600000-AddOrderWindowExpressionIndexes.ts).
 - **Two migrations change data in carts, and undoing them does not bring it back.** [One](../../src/database/migrations/1798502400000-UniqueCartItemPerCart.ts) merges several lines of one dish into one, at most 99, and [the other](../../src/database/migrations/1798502500000-LimitCartItemQuantity.ts) cuts larger quantities to 99. Orders are not touched. Back up first if the carts matter.
 - Run `pnpm install` and rebuild the Docker image, because packages changed.
 - The seed does not change the password of an account that already has one ([`upsertUser`](../../src/database/seeds/restaurant.seed.ts#L244-L289)). If your database was seeded earlier, the old password still works and a new `SEED_PASSWORD` does nothing.
@@ -105,15 +105,17 @@ To use 123456 instead, set `OTP_TEST_CODE_ENABLED=true` in `.env` and run `docke
 
 For a clean start, `docker compose down -v` deletes the local database and everything in it. Then repeat the Docker steps.
 
-## Before this goes public
+<a id="before-this-goes-public"></a>
 
-The repo stays private until Shady decides. A search on 2026-12-29 of all files and the full history, by pattern, with the package lock file left out, found no real keys and no customer data. Pictures and film frames were only sampled by eye. What it did find:
+## This repo is public
+
+Anyone can read the files and the full history. A search on 2026-12-29, before the merge, went through all files and the full history by pattern, with the package lock file left out. It found no real keys and no customer data. Pictures and film frames were only sampled by eye. What it did find:
 
 - Placeholder signing secrets in [.env.example](../../.env.example#L15-L17).
 - A local-only database password in [docker-compose.yml](../../docker-compose.yml) and [.env.example](../../.env.example).
 - Sample phone numbers and `.local` addresses in the seed and the tests.
 - An old fixed seed password in the git history. It was moved to `.env` in `4248d27` and belonged to sample users only. Do not reuse it.
-- The commit email addresses of all contributors in the git history. Going public shows them, so tell the team first.
+- The commit email addresses of all contributors in the git history. Anyone can see them now, so tell the team if they do not know.
 
 ## Before a deployment
 
@@ -126,7 +128,7 @@ The compose file is for development only: it builds the `development` image. For
 - Plan how migrations will run. The production image does not include the tool that `pnpm migrate` uses.
 - Read the first section of [analysis-gap.md](analysis-gap.md#fix-before-any-deployment).
 
-**A push to `main` publishes an image.** Merging this branch makes [ci-cd.yml](../../.github/workflows/ci-cd.yml) push a Docker image to Docker Hub, under the account in the repo's `DOCKER_USERNAME` secret and tagged `latest`. Whether this copy has those secrets is not recorded here. Check the repo's Actions secrets before merging: without them the job fails, and with them it publishes.
+**A push to `main` can publish an image.** The merge on 2026-12-29 started no GitHub Actions run, so it published nothing and GitHub has not checked the code. Actions may be turned off in the repo's settings. Once it is on, every push to `main` makes [ci-cd.yml](../../.github/workflows/ci-cd.yml) push a Docker image to Docker Hub, under the account in the repo's `DOCKER_USERNAME` secret and tagged `latest`. Whether this copy has those secrets is not recorded here. Check the repo's Actions secrets before turning Actions on: without them the job fails, and with them it publishes.
 
 ## Get the team's changes again later
 
