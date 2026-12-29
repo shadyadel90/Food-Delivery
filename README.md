@@ -17,7 +17,12 @@
 </p>
 
 <p align="center">
-  <sub>A team project in Node.js and TypeScript. 74 endpoints for customers, restaurants and admins.</sub>
+  <b>This is a team project.</b> The team's original is <a href="https://github.com/abdullahashraf-dev/Food-Delivery">abdullahashraf-dev/Food-Delivery</a>. This is Shady's own copy of it.<br>
+  Shady wrote cart viewing and removal, saved addresses, order history, tracking, cancelling and rating, account features, and the admin dashboard with its reports. <a href="#my-part">The full list, with commits</a>.
+</p>
+
+<p align="center">
+  <sub>Node.js and TypeScript. 75 endpoints for customers, restaurants and admins. The film was made on 25 December 2026, so it still says 74 endpoints and 407 tests.</sub>
 </p>
 
 <br>
@@ -54,11 +59,14 @@
 
 I worked on the customer and admin side:
 
-- Cart: viewing it and removing items
-- Saved addresses
-- Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests
-- Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code
-- Admin sign-in, dashboard and CSV reports
+- Cart: viewing it and removing items (`9334934`, `564c6b6`, `b0ed118`)
+- Saved addresses (`0f2a82c`)
+- Orders: checkout summary, restaurant order history, status, tracking, cancelling and rating, with tests (`7dca120`, `de76f17`, `6d6622f`, `3575a7e`)
+- Accounts: profile, deactivate and reactivate, password reset, logout and sign-in by code (`dc7e984`, `ae869f3`, `1c0264f`, `327e636`, `ca3020e`, `51314d5`)
+- Admin sign-in, dashboard and CSV reports (`2ce0c30`)
+- The team's GitHub Flow guide (`3be33c4`) and this README's design (`4671135`, with Claude)
+
+The rest is the team's work. The fixes added in this copy were written with Claude; [who did what, by commit](docs/project/sprints.md).
 
 ## Quick start
 
@@ -71,10 +79,18 @@ docker compose exec api pnpm seed
 
 The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for local use only.
 
+No text messages are sent, so read sign-in codes in the API log: `docker compose logs api | grep OTP`. To accept the test code `123456` as well, set `OTP_TEST_CODE_ENABLED=true` in `.env`. It is off by default and never works in production.
+
+A new restaurant starts closed. Its owner opens it with `PATCH /restaurants/{restaurantId}/status`, and orders are refused with `409` until then.
+
 ## Not built yet
 
 - Online payment
 - Sending sign-in codes by SMS
+
+## Project documents
+
+[Scope](docs/project/scope.md) · [Timeline](docs/project/sprints.md) · [Implementation](docs/project/implementation.md) · [Design](docs/project/implementation-design.md) · [Plan](docs/project/implementation-plan.md) · [Tests](docs/project/tests.md) · [Handoff](docs/project/handoff.md) · [Known gaps](docs/project/analysis-gap.md) · [Decisions](docs/project/adr/README.md)
 
 ## Look inside
 
@@ -82,10 +98,10 @@ The API docs open at `localhost:3000/api/v1/docs`. The seed is sample data for l
 <summary><b>What it does, and what it is built with</b></summary>
 <br>
 
-74 endpoints under `/api/v1`, for three kinds of people:
+75 endpoints under `/api/v1`, for three kinds of people:
 
 - **Customers:** accounts, saved addresses, cart, orders, tracking and ratings
-- **Restaurant owners:** their restaurants and menus
+- **Restaurant owners:** their restaurants, opening and closing, menus and incoming orders
 - **Admins:** sign-in, a dashboard and CSV reports
 
 **Built with.** Node.js 20+, TypeScript, Express 5, PostgreSQL with PostGIS, TypeORM, Zod, JWT, Docker, GitHub Actions
@@ -203,7 +219,7 @@ Seed is idempotent. It creates:
 |---|---|
 | Platform admin | `admin@food.local` (`+970599000000`) / the password in `SEED_PASSWORD` |
 | Customer | `customer@food.local` (`+970599000001`) / the password in `SEED_PASSWORD` |
-| Cart | empty cart for that user |
+| Cart | two Classic Smash burgers for that user |
 | Smash Burger | burgers, sides, drinks |
 | Napoli Pizza | pizzas, sides, drinks |
 
