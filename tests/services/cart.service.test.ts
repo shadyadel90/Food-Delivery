@@ -18,6 +18,7 @@ const updateItemQuantity = mockFn();
 const removeItem = mockFn();
 const clearCart = mockFn();
 const getCartItems = mockFn(async () => []);
+const refreshChangedPrices = mockFn();
 
 mock.module('../../src/repositories/cart.repository.ts', {
   namedExports: {
@@ -33,6 +34,7 @@ mock.module('../../src/repositories/cart.repository.ts', {
       removeItem,
       clearCart,
       getCartItems,
+      refreshChangedPrices,
     },
   },
 });
@@ -42,6 +44,63 @@ let service: CartService;
 before(async () => {
   const { CartService } = await import('../../src/services/cart.service.ts');
   service = new CartService();
+});
+
+describe('CartService line total limit', () => {
+  const tooLarge = { statusCode: 400, message: CART_ERRORS.LINE_TOTAL_TOO_LARGE };
+  const dishAt = (price: string) =>
+    findItemById.mock.mockImplementation(async () => ({
+      itemId: 10,
+      restaurantId: 7,
+      price,
+      isAvailable: true,
+      menu: { isActive: true },
+      categories: [{ isActive: true }],
+    }));
+
+  beforeEach(() => {
+    insertItem.mock.resetCalls();
+    updateItemQuantity.mock.resetCalls();
+    lockByCustomerId.mock.mockImplementation(async () => ({ cartId: 1, customerId: 4 }));
+    findItemsByCartId.mock.mockImplementation(async () => []);
+  });
+
+  it('accepts a line of exactly 99,999,999.99', async () => {
+    dishAt('99999999.99');
+    await service.addItem(4, 10, 1);
+
+    dishAt('2439024.39');
+    await service.addItem(4, 10, 41);
+
+    assert.deepEqual(
+      insertItem.mock.calls.map((call) => (call.arguments[0] as { totalPrice: string }).totalPrice),
+      ['99999999.99', '99999999.99'],
+    );
+  });
+
+  it('answers 400 and writes nothing for a new line above it', async () => {
+    dishAt('2000000.00');
+
+    await assert.rejects(service.addItem(4, 10, 99), tooLarge);
+    assert.equal(insertItem.mock.calls.length, 0);
+  });
+
+  it('answers 400 and writes nothing when more is added or the quantity is edited', async () => {
+    const line = { cartItemId: 1, itemId: 10, restaurantId: 7, quantity: 49, price: '2000000.00' };
+    dishAt('2000000.00');
+    findItemsByCartId.mock.mockImplementation(async () => [line]);
+    findCartItem.mock.mockImplementation(async () => line);
+
+    await assert.rejects(service.addItem(4, 10, 1), tooLarge);
+    await assert.rejects(service.editItem(4, 10, 50), tooLarge);
+    assert.equal(updateItemQuantity.mock.calls.length, 0);
+  });
+
+  it('answers 400 when a new price takes a line above it at checkout', async () => {
+    refreshChangedPrices.mock.mockImplementation(async () => null);
+
+    await assert.rejects(service.refreshChangedPrices(1, manager as never), tooLarge);
+  });
 });
 
 describe('CartService addItem', () => {

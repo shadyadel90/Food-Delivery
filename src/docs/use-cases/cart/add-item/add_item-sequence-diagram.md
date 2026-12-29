@@ -28,7 +28,7 @@ sequenceDiagram
             Store-->>Cart: locked cart
         end
 
-        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99: 400
+        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99 or a line total over 99,999,999.99: 400
         Cart->>Store: add or increment line
         Cart->>Store: getCartItems(cartId)
         Store-->>Cart: lines

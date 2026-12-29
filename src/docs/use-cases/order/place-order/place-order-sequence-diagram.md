@@ -73,8 +73,10 @@ sequenceDiagram
                         Orders->>Cart: refreshChangedPrices(cartId, manager)
                         Cart->>DB: update lines whose price differs from the menu
                         Note over Orders,Cart: A line changed: commit the prices, write no order, 409 Conflict (PRICE_CHANGED)
+                        Note over Orders,Cart: A new line total over 99,999,999.99: roll back, 400 Bad Request (LINE_TOTAL_TOO_LARGE)
                         Orders->>Cart: getCartWithItemsByCustomerId(customerId, manager)
                         Note over Orders,Cart: Different from the lines checked: roll back, 409 Conflict (CART_CHANGED)
+                        Note over Orders: Order total over 99,999,999.99: roll back, 400 Bad Request (TOTAL_TOO_LARGE)
                         Orders->>Cart: clearCartLines(cartId, manager)
                         Cart->>DB: delete cart items
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)

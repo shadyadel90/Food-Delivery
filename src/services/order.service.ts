@@ -16,6 +16,7 @@ import {
   PlaceOrderPersistInput,
 } from '../types/order';
 import { PAGINATION_DEFAULTS, toPaginationParams } from '../types/shared';
+import { MAX_MONEY } from '../shared/money';
 import { cartService } from './cart.service';
 import { transactionService } from './transaction.service';
 
@@ -269,6 +270,7 @@ export class OrderService {
       }
 
       await this.checkCartIsUnchanged(input, manager);
+      this.checkOrderTotal(input.totalAmount);
       await cartService.clearCartLines(cart.cartId, manager);
 
       return this.writePlacedOrder(manager, input);
@@ -328,6 +330,12 @@ export class OrderService {
    * The checks ran before the cart was locked. A second tap finds the cart empty here, and an
    * edit in between shows as different lines. Either way nothing is written.
    */
+  private checkOrderTotal(totalAmount: string): void {
+    if (Number(totalAmount) > MAX_MONEY) {
+      throw AppError.badRequest(ORDER_ERRORS.TOTAL_TOO_LARGE);
+    }
+  }
+
   private async checkCartIsUnchanged(
     input: PlaceOrderPersistInput,
     manager: EntityManager,

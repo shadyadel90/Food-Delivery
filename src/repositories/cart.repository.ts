@@ -1,9 +1,12 @@
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, QueryFailedError, Repository } from 'typeorm';
 import { AppDataSource } from '../database/data-source';
 import { Cart, CartItem, MenuItem } from '../models';
 import { isOrderable } from '../shared/menu-item';
 import { toMoney } from '../shared/money';
 import { CartItemResponse, CheckoutCartItem, InsertCartLineData } from '../types/cart';
+
+/** PostgreSQL's code for a number that does not fit its column. */
+const NUMERIC_VALUE_OUT_OF_RANGE = '22003';
 
 export class CartRepository {
   private carts(manager?: EntityManager): Repository<Cart> {
@@ -141,8 +144,25 @@ export class CartRepository {
   /**
    * Moves every line whose dish has a new price to that price, and returns how many moved.
    * One UPDATE, so the comparison and the write see the same menu price.
+   * Returns null when a new line total does not fit its column. PostgreSQL has then aborted
+   * the transaction, so the caller must roll it back.
    */
-  async refreshChangedPrices(cartId: number, manager: EntityManager): Promise<number> {
+  async refreshChangedPrices(cartId: number, manager: EntityManager): Promise<number | null> {
+    try {
+      return await this.moveLinesToCurrentPrices(cartId, manager);
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === NUMERIC_VALUE_OUT_OF_RANGE
+      ) {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
+  private async moveLinesToCurrentPrices(cartId: number, manager: EntityManager): Promise<number> {
     const [, changed] = (await manager.query(
       `UPDATE "cart_item" "line"
        SET "price" = "item"."price",

@@ -48,8 +48,11 @@ flowchart TD
 
     CheckItemInCart -- Yes --> CheckMax{New quantity over 99?}
     CheckMax -- Yes --> Res400Max[Return 400 At most 99 of one item]
-    CheckMax -- No --> IncrQty[Increment item quantity]
-    CheckItemInCart -- No --> PushItem[Insert new cart line]
+    CheckMax -- No --> CheckTotal{Line total over 99,999,999.99?}
+    CheckItemInCart -- No --> CheckTotal
+    CheckTotal -- Yes --> Res400Total[Return 400 Line total too large]
+    CheckTotal -- No, item in cart --> IncrQty[Increment item quantity]
+    CheckTotal -- No, new item --> PushItem[Insert new cart line]
 
     IncrQty --> BuildResponse[Load lines + compute subtotal]
     PushItem --> BuildResponse
@@ -88,7 +91,7 @@ sequenceDiagram
             Store-->>Cart: locked cart
         end
 
-        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99: 400
+        Note over Cart: Unknown dish: 404. Unavailable, disabled menu or category, other restaurant: 409. Over 99 or a line total over 99,999,999.99: 400
         Cart->>Store: add or increment line
         Cart->>Store: getCartItems(cartId)
         Store-->>Cart: lines
@@ -182,7 +185,9 @@ flowchart TD
     CheckItem -- Yes --> CheckZero{quantity == 0?}
 
     CheckZero -- Yes --> FilterOut[Remove cart line]
-    CheckZero -- No --> UpdateQty[Set line quantity]
+    CheckZero -- No --> CheckTotal{Line total over 99,999,999.99?}
+    CheckTotal -- Yes --> Res400Total[Return 400 Line total too large]
+    CheckTotal -- No --> UpdateQty[Set line quantity]
 
     FilterOut --> BuildResponse[Load lines + compute subtotal]
     UpdateQty --> BuildResponse
@@ -227,6 +232,9 @@ sequenceDiagram
             Cart->>Store: getCartItems(cartId)
             Cart-->>API: cart + lines
             API-->>Client: 200 OK { cart }
+        else line total over 99,999,999.99
+            Cart-->>API: 400 Line total too large
+            API-->>Client: 400 Bad Request
         else quantity greater than 0
             Cart->>Store: updateItemQuantity(cartItemId, quantity)
             Cart->>Store: getCartItems(cartId)
@@ -1330,10 +1338,13 @@ flowchart TD
     subgraph Persistence [One Transaction]
         TX --> L1[Lock the cart row]
         L1 --> L2{Any price different from the menu?}
+        L2 -- Yes, and a new line total is over 99,999,999.99 --> L2_Max[Roll back, return 400 Line total too large]
         L2 -- Yes --> L2_Err[Save current prices in the cart, return 409 Price changed]
         L2 -- No --> L3{Same lines as the ones checked?}
         L3 -- No --> L3_Err[Roll back, return 409 Cart changed or already ordered]
-        L3 -- Yes --> W1[Clear cart lines]
+        L3 -- Yes --> L4{Order total over 99,999,999.99?}
+        L4 -- Yes --> L4_Err[Roll back, return 400 Order total too large]
+        L4 -- No --> W1[Clear cart lines]
         W1 --> W2[Insert Order with PENDING status & address snapshot]
         W2 --> W3[Insert Order Items snapshot records]
         W3 --> W4[Insert initial OrderTracking record PENDING]
@@ -1421,8 +1432,10 @@ sequenceDiagram
                         Orders->>Cart: refreshChangedPrices(cartId, manager)
                         Cart->>DB: update lines whose price differs from the menu
                         Note over Orders,Cart: A line changed: commit the prices, write no order, 409 Conflict (PRICE_CHANGED)
+                        Note over Orders,Cart: A new line total over 99,999,999.99: roll back, 400 Bad Request (LINE_TOTAL_TOO_LARGE)
                         Orders->>Cart: getCartWithItemsByCustomerId(customerId, manager)
                         Note over Orders,Cart: Different from the lines checked: roll back, 409 Conflict (CART_CHANGED)
+                        Note over Orders: Order total over 99,999,999.99: roll back, 400 Bad Request (TOTAL_TOO_LARGE)
                         Orders->>Cart: clearCartLines(cartId, manager)
                         Cart->>DB: delete cart items
                         Orders->>DB: insertOrder(PENDING, addressSnapshot, totalAmount)

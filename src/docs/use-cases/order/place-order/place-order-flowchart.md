@@ -36,10 +36,13 @@ flowchart TD
     subgraph Persistence [One Transaction]
         TX --> L1[Lock the cart row]
         L1 --> L2{Any price different from the menu?}
+        L2 -- Yes, and a new line total is over 99,999,999.99 --> L2_Max[Roll back, return 400 Line total too large]
         L2 -- Yes --> L2_Err[Save current prices in the cart, return 409 Price changed]
         L2 -- No --> L3{Same lines as the ones checked?}
         L3 -- No --> L3_Err[Roll back, return 409 Cart changed or already ordered]
-        L3 -- Yes --> W1[Clear cart lines]
+        L3 -- Yes --> L4{Order total over 99,999,999.99?}
+        L4 -- Yes --> L4_Err[Roll back, return 400 Order total too large]
+        L4 -- No --> W1[Clear cart lines]
         W1 --> W2[Insert Order with PENDING status & address snapshot]
         W2 --> W3[Insert Order Items snapshot records]
         W3 --> W4[Insert initial OrderTracking record PENDING]

@@ -34,6 +34,9 @@ sequenceDiagram
             Cart->>Store: getCartItems(cartId)
             Cart-->>API: cart + lines
             API-->>Client: 200 OK { cart }
+        else line total over 99,999,999.99
+            Cart-->>API: 400 Line total too large
+            API-->>Client: 400 Bad Request
         else quantity greater than 0
             Cart->>Store: updateItemQuantity(cartItemId, quantity)
             Cart->>Store: getCartItems(cartId)

@@ -270,6 +270,32 @@ describe('OrderService placeOrder', () => {
     assert.equal(insertPayment.mock.calls.length, 0);
   });
 
+  it('answers 400, writes nothing and keeps the cart when the total is over 99,999,999.99', async () => {
+    const placeWithTotal = (totalAmount: string) => {
+      handle.mock.mockImplementation(async () => ({
+        customerId: 4,
+        input,
+        restaurantId: 7,
+        address: { addressId: 3 },
+        items: [line],
+        orderItems: [],
+        serviceFees: '0.00',
+        totalAmount,
+      }));
+      return service.placeOrder(4, input);
+    };
+
+    await assert.rejects(
+      () => placeWithTotal('100000000.00'),
+      assertAppError(400, ORDER_ERRORS.TOTAL_TOO_LARGE),
+    );
+    assert.equal(clearCartLines.mock.calls.length, 0);
+    assert.equal(insertOrder.mock.calls.length, 0);
+
+    await placeWithTotal('99999999.99');
+    assert.equal(insertOrder.mock.calls.length, 1);
+  });
+
   it('writes no second order when the cart was already ordered', async () => {
     getCartWithItemsByCustomerId.mock.mockImplementation(async () => null);
 

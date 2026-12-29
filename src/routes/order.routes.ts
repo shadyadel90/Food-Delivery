@@ -67,7 +67,8 @@ registry.registerPath({
       content: { 'application/json': { schema: successResponse(OrderDetailsResponseDto) } },
     },
     400: {
-      description: 'Empty cart, invalid request body, or a dish that is unavailable or whose menu or all categories are disabled',
+      description:
+        'Empty cart, invalid request body, a dish that is unavailable or whose menu or all categories are disabled, or a total over 99999999.99 for one dish or for the order. The cart stays as it was',
       content: { 'application/json': { schema: ErrorResponseDto } },
     },
     401: {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
-import { InsertQueryBuilder, SelectQueryBuilder } from 'typeorm';
+import { InsertQueryBuilder, QueryFailedError, SelectQueryBuilder } from 'typeorm';
 import { AppDataSource } from '../../src/database/data-source';
 import { UniqueCartItemPerCart1798502400000 } from '../../src/database/migrations/1798502400000-UniqueCartItemPerCart';
 import { CartItem } from '../../src/models';
@@ -77,6 +77,17 @@ describe('CartRepository.refreshChangedPrices', () => {
     assert.match(sql, /"total_price" = "item"."price" \* "line"."quantity"/);
     assert.match(sql, /"line"."price" <> "item"."price"/);
     assert.deepEqual(parameters, [1]);
+  });
+
+  it('returns null only when a new line total does not fit its column', async () => {
+    const failWith = (code: string) => ({
+      query: async () => {
+        throw new QueryFailedError('UPDATE', [], Object.assign(new Error('failed'), { code }));
+      },
+    });
+
+    assert.equal(await repository.refreshChangedPrices(1, failWith('22003') as never), null);
+    await assert.rejects(repository.refreshChangedPrices(1, failWith('40001') as never));
   });
 });
 

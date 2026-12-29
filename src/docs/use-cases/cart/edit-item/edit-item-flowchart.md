@@ -16,7 +16,9 @@ flowchart TD
     CheckItem -- Yes --> CheckZero{quantity == 0?}
 
     CheckZero -- Yes --> FilterOut[Remove cart line]
-    CheckZero -- No --> UpdateQty[Set line quantity]
+    CheckZero -- No --> CheckTotal{Line total over 99,999,999.99?}
+    CheckTotal -- Yes --> Res400Total[Return 400 Line total too large]
+    CheckTotal -- No --> UpdateQty[Set line quantity]
 
     FilterOut --> BuildResponse[Load lines + compute subtotal]
     UpdateQty --> BuildResponse

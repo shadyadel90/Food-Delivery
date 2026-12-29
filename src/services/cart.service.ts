@@ -3,7 +3,7 @@ import { AppError, CART_ERRORS, RESTAURANT_ERRORS } from '../errors';
 import { Cart, CartItem, MenuItem } from '../models';
 import { cartRepository } from '../repositories/cart.repository';
 import { isOrderable } from '../shared/menu-item';
-import { toMoney } from '../shared/money';
+import { MAX_MONEY, toMoney } from '../shared/money';
 import { CART_MAX_QUANTITY, CartItemResponse, CheckoutCartItem } from '../types/cart';
 
 export class CartService {
@@ -46,6 +46,7 @@ export class CartService {
       if (quantity === 0) {
         await cartRepository.removeItem(cartItem.cartItemId, manager);
       } else {
+        this.checkLineTotal(cartItem.price, quantity);
         await cartRepository.updateItemQuantity(
           cartItem.cartItemId,
           cartItem.price,
@@ -97,7 +98,13 @@ export class CartService {
 
   /** True when at least one line had an old price. The line then holds the current one. */
   async refreshChangedPrices(cartId: number, manager: EntityManager): Promise<boolean> {
-    return (await cartRepository.refreshChangedPrices(cartId, manager)) > 0;
+    const changed = await cartRepository.refreshChangedPrices(cartId, manager);
+
+    if (changed === null) {
+      throw AppError.badRequest(CART_ERRORS.LINE_TOTAL_TOO_LARGE);
+    }
+
+    return changed > 0;
   }
 
   async clearCartLines(cartId: number, manager: EntityManager): Promise<void> {
@@ -176,6 +183,12 @@ export class CartService {
     }
   }
 
+  private checkLineTotal(price: string, quantity: number): void {
+    if (Number(toMoney(Number(price) * quantity)) > MAX_MONEY) {
+      throw AppError.badRequest(CART_ERRORS.LINE_TOTAL_TOO_LARGE);
+    }
+  }
+
   private async addOrIncrementItem(
     cartId: number,
     targetItem: MenuItem,
@@ -194,6 +207,7 @@ export class CartService {
         throw AppError.badRequest(CART_ERRORS.QUANTITY_TOO_LARGE);
       }
 
+      this.checkLineTotal(existingCartItem.price, total);
       await cartRepository.updateItemQuantity(
         existingCartItem.cartItemId,
         existingCartItem.price,
@@ -203,6 +217,7 @@ export class CartService {
       return;
     }
 
+    this.checkLineTotal(targetItem.price, quantity);
     await cartRepository.insertItem(
       {
         cartId,

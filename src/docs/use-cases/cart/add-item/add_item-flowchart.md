@@ -19,8 +19,11 @@ flowchart TD
 
     CheckItemInCart -- Yes --> CheckMax{New quantity over 99?}
     CheckMax -- Yes --> Res400Max[Return 400 At most 99 of one item]
-    CheckMax -- No --> IncrQty[Increment item quantity]
-    CheckItemInCart -- No --> PushItem[Insert new cart line]
+    CheckMax -- No --> CheckTotal{Line total over 99,999,999.99?}
+    CheckItemInCart -- No --> CheckTotal
+    CheckTotal -- Yes --> Res400Total[Return 400 Line total too large]
+    CheckTotal -- No, item in cart --> IncrQty[Increment item quantity]
+    CheckTotal -- No, new item --> PushItem[Insert new cart line]
 
     IncrQty --> BuildResponse[Load lines + compute subtotal]
     PushItem --> BuildResponse
