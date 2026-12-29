@@ -1,12 +1,14 @@
 import '../../docs/extend-zod';
 import { z } from 'zod';
 import { ORDER_ERRORS } from '../../errors';
+import { MAX_ID } from '../../shared/id';
 
 export const OrderDetailsParamsDto = z.object({
   orderId: z.coerce
     .number({ error: ORDER_ERRORS.INVALID_ORDER_ID })
     .int(ORDER_ERRORS.INVALID_ORDER_ID)
     .min(1, ORDER_ERRORS.INVALID_ORDER_ID)
+    .max(MAX_ID, ORDER_ERRORS.INVALID_ORDER_ID)
     .openapi({
       description: 'Order id',
       example: 1,
