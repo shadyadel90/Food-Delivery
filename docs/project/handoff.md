@@ -4,7 +4,7 @@ For whoever picks this up next: where the branch stands, how to run it, and what
 
 ## Where the branch stands
 
-The branch is `claude/beautiful-brahmagupta-yrsw3s`. It starts from this copy's `main` (`4671135`) and is not merged. It adds:
+The branch to try is `claude/optimistic-dirac-h9io3a`. It holds everything from `claude/beautiful-brahmagupta-yrsw3s`, plus eight fixes. It starts from this copy's `main` (`4671135`) and is not merged. It adds:
 
 - `7e8fc61`: the team's `main` as of `881f8fb`, with every author's commits kept
 - `d004a86`: API docs that point the admin sign-in at `SEED_PASSWORD`
@@ -14,6 +14,19 @@ The branch is `claude/beautiful-brahmagupta-yrsw3s`. It starts from this copy's 
 - `aa95cc7`: place-order diagrams that show the cart being cleared first
 - `e14f44a`: PostGIS runs as `linux/amd64`, because its image has no Apple-chip version
 
+The eight fixes, asked for before the merge:
+
+- `6819ef9`: a sign-in code opens only one session
+- `8af9840`: dishes from a disabled menu or category are refused
+- `f55dbc5`: checkout answers 409 when a price changed
+- `d23b7f0`: a rating updates the restaurant's average
+- `eebb3c5`: the cart is locked while it changes, one line per dish
+- `0c4088d`: broken JSON answers 400, and nothing sent reaches the log
+- `fa36c2f`: at most 99 of one dish
+- `b3b9970`: packages without known security alerts
+
+**For anyone building an app on this:** after a 409 from `POST /orders`, show the message and load the cart again, because its prices may be new.
+
 The checks passed. Results, and what was not checked, are in [tests.md](tests.md). Known problems are in [analysis-gap.md](analysis-gap.md). The reasons behind the decisions are in [adr/README.md](adr/README.md).
 
 ## Run it with Docker
@@ -22,7 +35,7 @@ These steps worked on Linux with one Dockerfile line replaced, but have not been
 
 ```bash
 git fetch origin
-git checkout claude/beautiful-brahmagupta-yrsw3s
+git checkout claude/optimistic-dirac-h9io3a
 cp .env.example .env          # skip this if you already have a .env
 ```
 
@@ -77,7 +90,9 @@ To use 123456 instead, set `OTP_TEST_CODE_ENABLED=true` in `.env` and run `docke
 
 ## A database you already have
 
-- Run `pnpm migrate`. Compared with this copy's `main`, the branch adds two migrations, and both only add indexes: [cart items](../../src/database/migrations/1789600000000-AddCartItemCartIdIndex.ts) and [dashboard dates](../../src/database/migrations/1795737600000-AddOrderWindowExpressionIndexes.ts).
+- Run `pnpm migrate`. Compared with this copy's `main`, the branch adds four migrations. Two only add indexes: [cart items](../../src/database/migrations/1789600000000-AddCartItemCartIdIndex.ts) and [dashboard dates](../../src/database/migrations/1795737600000-AddOrderWindowExpressionIndexes.ts).
+- **Two migrations change data in carts, and undoing them does not bring it back.** [One](../../src/database/migrations/1798502400000-UniqueCartItemPerCart.ts) merges several lines of one dish into one, at most 99, and [the other](../../src/database/migrations/1798502500000-LimitCartItemQuantity.ts) cuts larger quantities to 99. Orders are not touched. Back up first if the carts matter.
+- Run `pnpm install` and rebuild the Docker image, because packages changed.
 - The seed does not change the password of an account that already has one ([`upsertUser`](../../src/database/seeds/restaurant.seed.ts#L244-L289)). If your database was seeded earlier, the old password still works and a new `SEED_PASSWORD` does nothing.
 - The seed also leaves the status of existing restaurants alone. Any restaurant that is not `open` now refuses orders until its owner calls `PATCH /restaurants/{restaurantId}/status` with `{"status":"open"}`.
 - An older `.env` still works, because every new setting has a default. The new settings are listed in [.env.example](../../.env.example).

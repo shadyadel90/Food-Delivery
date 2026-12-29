@@ -1,7 +1,7 @@
 # Implementation plan
 
-The plan of the branch `claude/beautiful-brahmagupta-yrsw3s`: what was done, in order, how each step was checked, and what comes next.
-The request behind it is in [agent-handover.md](agent-handover.md). No deadline is recorded.
+The plan of the branch `claude/beautiful-brahmagupta-yrsw3s`, and of the eight fixes that continue it: what was done, in order, how each step was checked, and what comes next.
+The latest request is in [agent-handover.md](agent-handover.md). No deadline is recorded.
 
 The branch starts from this copy's `main` at `4671135`. Each fix is one commit with its own tests, so each can be reviewed alone.
 
@@ -44,7 +44,7 @@ No commit: this step changes nothing.
 
 - `pnpm lint`, `pnpm lint:arch` and `pnpm typecheck` passed. All 486 tests in 55 files passed.
 - The API ran against a real PostGIS database, from sign-in to a delivered order. The Docker image could not be built unchanged there; [tests.md](tests.md) says why and lists what was not checked.
-- The files and the history were searched for real keys and customer data. The result is in [agent-reply.md](agent-reply.md).
+- The files and the history were searched for real keys and customer data. The result is in [handoff.md](handoff.md#before-this-goes-public).
 
 ### 7. Write the documents
 
@@ -65,6 +65,19 @@ The PostGIS image is published for `amd64` only, so [docker-compose.yml](../../d
 ### 9. Push the branch
 
 Only the branch, and only to this copy. Nothing is merged, nothing goes to the team's repository, and the visibility stays as it is.
+
+## The eight fixes before the merge
+
+Shady asked for these after step 9. They are on the branch `claude/optimistic-dirac-h9io3a`, which continues from `50be739`. Each fix is one commit, and each has tests that failed on the old code.
+
+1. **Split the work.** Three agents worked at the same time on files that do not overlap. The four cart fixes share files, so one agent made them in order.
+2. **Cart, in order**: `8af9840` (hidden dishes), `f55dbc5` (changed price), `eebb3c5` (lock and unique constraint), `fa36c2f` (limit of 99).
+3. **Sign-in codes and ratings**: `6819ef9`, `d23b7f0`.
+4. **Errors and packages**: `0c4088d`, `b3b9970`.
+5. **Bring them together, run everything on a real database** and compare with the old code. This found one thing the tests could not: the new constraint made the old index on cart lines unused. The migration in `eebb3c5` now drops it.
+6. **Diagrams** (`37e93ed`) and these documents.
+
+Results are in [tests.md](tests.md#the-eight-fixes-on-a-real-database).
 
 ## What comes next
 

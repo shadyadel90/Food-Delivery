@@ -30,7 +30,7 @@ The API is Express 5, TypeScript, TypeORM and PostgreSQL with PostGIS. The gener
 2. outside production only: request log and API docs
 3. device cookie, then the two general rate limits
 4. the router: strict sign-in limits where used, sign-in check, validation, controller
-5. 404 handler, then [error handler](../../src/middlewares/error-handler.middleware.ts), which hides unexpected error messages in production
+5. 404 handler, then [error handler](../../src/middlewares/error-handler.middleware.ts), which answers 400, 413 or 415 to a request it cannot read, hides unexpected error messages in production, and never logs what was sent
 
 ## Modules
 
@@ -55,15 +55,18 @@ Flowcharts and sequence diagrams for most customer and restaurant endpoints are 
 
 - **Three roles.** Customers, restaurant admins and platform admins each have their own login, refresh and logout. Three middlewares check the role in the token and then load the account: [customer](../../src/middlewares/require-customer.middleware.ts), [restaurant admin](../../src/middlewares/require-restaurant-admin.middleware.ts), [admin](../../src/middlewares/require-admin.middleware.ts).
 - **Tokens.** [jwt.ts](../../src/shared/jwt.ts) signs an access token (15 minutes by default) and a refresh token (7 days by default) with different secrets. Only a SHA-256 hash of the refresh token is stored ([entity](../../src/models/refresh-token.entity.ts)).
-- **One-time codes.** [otp.service.ts](../../src/services/otp.service.ts) makes six-digit codes. They last 2 minutes and allow 5 wrong tries ([values](../../src/types/otp/otp.ts)). Only a keyed hash is stored.
+- **One-time codes.** [otp.service.ts](../../src/services/otp.service.ts) makes six-digit codes. They last 2 minutes, allow 5 tries and open one session ([values](../../src/types/otp/otp.ts)). Only a keyed hash is stored.
 - **SMS is not built.** In development the code is written to the API log instead (`queueOtpSms` in [customer-auth.service.ts](../../src/services/customer/customer-auth.service.ts)).
 
 ## Cart and orders
 
-- A customer has one cart, and a cart holds dishes from one restaurant. A dish from a second restaurant is refused with 409. Each line stores its price and line total ([cart.service.ts](../../src/services/cart.service.ts), commits `638f972`, `56e768c`).
-- `POST /orders` runs five checks in order: cart, restaurant, address, payment method, totals ([chain](../../src/handlers/place-order/index.ts)). It then writes the order, its lines, the first tracking entry and a pending payment in one transaction. The service fee is always 0 ([order-calculation.handler.ts](../../src/handlers/place-order/order-calculation.handler.ts)).
+- A customer has one cart, and a cart holds dishes from one restaurant. A dish from a second restaurant is refused with 409. A dish has one line, with at most 99 of it. Each line stores its price and line total ([cart.service.ts](../../src/services/cart.service.ts), commits `638f972`, `56e768c`).
+- A dish customers cannot see, because it, its menu or all its categories are off, is refused with 409 when added and 400 at checkout ([menu-item.ts](../../src/shared/menu-item.ts)).
+- Every change to a cart first locks it ([ADR 12](adr/0012-lock-the-cart.md)).
+- `POST /orders` runs five checks in order: cart, restaurant, address, payment method, totals ([chain](../../src/handlers/place-order/index.ts)). It then locks the cart, compares its prices with the menu and its lines with the ones it checked, and writes the order, its lines, the first tracking entry and a pending payment in one transaction. The service fee is always 0 ([order-calculation.handler.ts](../../src/handlers/place-order/order-calculation.handler.ts)).
 - The restaurant moves an order through `pending`, `confirmed`, `preparing`, `onTheWay`, `delivered`. A customer can cancel while it is pending; a restaurant can also cancel once it is confirmed.
-- A customer can follow a delivery and rate it ([rating.service.ts](../../src/services/rating.service.ts)).
+- A changed price answers 409 and the cart takes the new price ([ADR 13](adr/0013-price-changed-at-checkout.md)).
+- A customer can follow a delivery and rate it. Saving a rating also updates the restaurant's average ([rating.service.ts](../../src/services/rating.service.ts)).
 
 ## Restaurants
 
@@ -97,8 +100,8 @@ Platform admins see system figures; owners see their own restaurant. Both can do
 ## Database
 
 - [data-source.ts](../../src/database/data-source.ts) is the only connection setup. Each migration runs in its own transaction.
-- There are 21 [migrations](../../src/database/migrations). The PostGIS image in [docker-compose.yml](../../docker-compose.yml) is required.
-- Two indexes serve the dashboard, and one serves cart lines ([ADR 10](adr/0010-dashboard-expression-indexes.md)). Measurements are in the [query diagnosis](../../scripts/perf/diagnosis.md).
+- There are 23 [migrations](../../src/database/migrations). The PostGIS image in [docker-compose.yml](../../docker-compose.yml) is required.
+- Two indexes serve the dashboard, and the unique constraint on cart and dish serves cart lines ([ADR 10](adr/0010-dashboard-expression-indexes.md)). Measurements are in the [query diagnosis](../../scripts/perf/diagnosis.md).
 - `cart.total_items` still exists in the database but no code uses it. [This migration](../../src/database/migrations/1789510000000-AllowCartWithoutTotalItems.ts) made it optional.
 - The [seed](../../src/database/seeds/restaurant.seed.ts) adds sample users and restaurants. It needs `SEED_PASSWORD`.
 

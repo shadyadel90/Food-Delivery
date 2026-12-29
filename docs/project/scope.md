@@ -1,7 +1,7 @@
 # Scope
 
 What this project is, who it serves, what it covers and what it leaves out.
-Facts were checked against the code at commit `e8f60b5`.
+Facts were checked against the code at commit `e8f60b5`, and the limits again after the eight fixes at `37e93ed`.
 
 ## What it is
 
@@ -51,7 +51,7 @@ The API has **75 endpoints**, counted from the OpenAPI document that [openapi.ts
 
 By role: customers 33, public browsing 5, restaurant owners 29, admins 6, health 2.
 
-The endpoint added on this branch is `PATCH /restaurants/{restaurantId}/status` (`e8f60b5`).
+The eight fixes added no endpoint. The endpoint added earlier on this branch is `PATCH /restaurants/{restaurantId}/status` (`e8f60b5`).
 
 Also in scope:
 
@@ -71,6 +71,9 @@ Two features are not built. Each needs an outside service:
 ## Limits
 
 - A cart holds dishes from one restaurant. A dish from a second one is refused with 409 (`56e768c`).
+- A cart holds at most 99 of one dish (`fa36c2f`).
+- A dish can be added and ordered only while customers can see it: the dish is available, its menu is enabled and at least one of its categories is active (`8af9840`).
+- If a price changed since the dish was added, checkout answers 409 once and the cart shows the new price (`f55dbc5`).
 - An order is accepted only while the restaurant's status is `open` (`e8f60b5`). There are no opening hours, so an owner sets the status by hand.
 - No admin approves a new restaurant. Its owner can open it directly.
 - The service fee is always 0 ([order-calculation.handler.ts](../../src/handlers/place-order/order-calculation.handler.ts)).

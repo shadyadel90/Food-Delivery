@@ -92,3 +92,19 @@ These are in this copy only, not in the team's repository. Git names "Claude", a
 **2026-12-29: this branch**
 
 - Merge of the team's `main` (`7e8fc61`), then `d004a86`, `160c714`, `c35053b` and `e8f60b5`, and the documents in this folder. Each step is explained in [implementation-plan.md](implementation-plan.md).
+
+**2026-12-29: eight fixes before the merge**
+
+Made on `claude/optimistic-dirac-h9io3a`, which continues from `50be739`. Shady chose the eight. Three AI agents worked at the same time: one on the cart (2, 3, 5, 7), one on sign-in codes and ratings (1, 4), one on errors and packages (6, 8).
+
+| # | Commit | Work |
+|---|---|---|
+| 1 | `6819ef9` | A sign-in code opens one session, and the guess limit holds |
+| 2 | `8af9840` | Dishes from a disabled menu or category are refused |
+| 3 | `f55dbc5` | 409 at checkout when a price changed |
+| 4 | `d23b7f0` | A rating updates the restaurant's average |
+| 5 | `eebb3c5` | The cart is locked while it changes |
+| 6 | `0c4088d` | 400 or 413 for unreadable requests, and no body in the log |
+| 7 | `fa36c2f` | At most 99 of one dish |
+| 8 | `b3b9970` | Packages without known alerts |
+| | `37e93ed` | Diagrams that match |

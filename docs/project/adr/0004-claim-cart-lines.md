@@ -1,6 +1,6 @@
 # 4. Claim the cart lines to get one order
 
-- **Status:** Accepted, in use
+- **Status:** Partly replaced by [decision 12](0012-lock-the-cart.md). The cart is still emptied inside the order transaction, but it is locked and compared first, not counted
 - **Date:** 2026-12-25, commit `638f972`
 
 ## Context
@@ -15,7 +15,7 @@ Make deleting the cart lines the first step of the order transaction. If fewer o
 
 - No new table, column or client-sent key is needed.
 - A repeated tap gets 409, not a copy of the first order. The client has to look the order up.
-- A quantity changed at that moment is not noticed, because only the number of lines is compared. See [the design notes](../implementation-design.md#one-order-for-repeated-taps).
+- A quantity changed at that moment was not noticed, because only the number of lines was compared. [Decision 12](0012-lock-the-cart.md) fixed this.
 
 ## Evidence
 

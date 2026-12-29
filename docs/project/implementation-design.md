@@ -2,33 +2,55 @@
 
 How the difficult parts work, why they are safe, and where that safety ends. For the map of the code, see [implementation.md](implementation.md).
 
-## One order for repeated taps
+## One cart, one change at a time
 
-Code: `placeOrder` and `claimCartLines` in [order.service.ts](../../src/services/order.service.ts), `clearCart` in [cart.repository.ts](../../src/repositories/cart.repository.ts). Commit `638f972`.
+Code: `lockByCustomerId` in [cart.repository.ts](../../src/repositories/cart.repository.ts), `addItem`, `editItem` and `clearCart` in [cart.service.ts](../../src/services/cart.service.ts), `persistPlacedOrder` in [order.service.ts](../../src/services/order.service.ts). Commits `638f972`, `f55dbc5`, `eebb3c5`.
 
-The cart is read and priced first. Then one transaction starts by deleting the cart lines and counting how many it deleted. If the count differs from the number of lines that were priced, the answer is 409 and nothing is written.
+Every change to a cart runs in a transaction that first locks the customer's cart row. The next request for the same cart waits, then reads what the first one left. Checkout does this inside the lock:
+
+1. Move every line with an old price to the menu's price. If a line changed, save that and answer 409.
+2. Read the lines again. If they differ from the ones that were checked and priced, answer 409 and write nothing.
+3. Empty the cart and write the order.
 
 ```mermaid
 sequenceDiagram
     participant A as Tap 1
     participant B as Tap 2
     participant DB as PostgreSQL
-    A->>DB: read cart (2 lines)
-    B->>DB: read cart (2 lines)
-    A->>DB: delete cart lines
-    DB-->>A: 2 deleted
-    B->>DB: delete cart lines
+    A->>DB: read and check cart (2 lines)
+    B->>DB: read and check cart (2 lines)
+    A->>DB: lock cart
+    B->>DB: lock cart
     Note over B,DB: waits for tap 1
-    A->>DB: write order, lines, tracking, payment, commit
-    DB-->>B: 0 deleted
+    A->>DB: prices equal, lines equal
+    A->>DB: empty cart, write order, commit
+    DB-->>B: locked
+    B->>DB: read lines again (0 lines)
     Note over B: rollback, 409
 ```
 
-**Why it is safe:** PostgreSQL makes the second delete wait on the same rows. When the first transaction commits, those rows are gone, so the second deletes none. If the first fails, its rollback puts the lines back.
+**Why it is safe:** PostgreSQL gives the row lock to one transaction at a time, and each statement after the lock sees what the previous holder committed. The first cart of a customer is made with "insert, or do nothing if it exists", so two first adds also meet at the same lock. A unique constraint on cart and dish stops a duplicate even if new code forgets the lock.
 
-**Limit:** only the number of lines is compared. If a quantity changes between the read and the delete, the count still matches, so the order keeps the old quantity. No test covers this case.
+**The price case commits on purpose.** An error would roll the new prices back, so the transaction ends normally without an order, and the 409 is sent after it.
 
-Tests: "writes no second order when the cart was already ordered" in [order-actions.service.test.ts](../../tests/services/order-actions.service.test.ts). It uses mocks. In the real run on PostgreSQL, three taps at once gave 201, 409, 409.
+**Limits:**
+
+- The checks for restaurant, address and payment method run before the lock.
+- A price changed after step 1 applies to the next order.
+
+Tests: "keeps one line with the full quantity when five requests add the same dish" in [cart.service.test.ts](../../tests/services/cart.service.test.ts), and the `placeOrder` tests in [order-actions.service.test.ts](../../tests/services/order-actions.service.test.ts). The real run is in [tests.md](tests.md#the-eight-fixes-on-a-real-database).
+
+## Which dishes can be ordered
+
+Code: `isOrderable` in [menu-item.ts](../../src/shared/menu-item.ts). Commit `8af9840`.
+
+Adding and checkout share one rule: the dish is available, its menu is enabled and at least one of its categories is active. This is what the customer menu shows. A dish in two categories stays orderable while one of them is active. An unavailable dish already in the cart stays there and blocks checkout until it is removed or enabled again.
+
+## Quantity limit
+
+Code: [cart-limits.ts](../../src/types/cart/cart-limits.ts), [the migration](../../src/database/migrations/1798502500000-LimitCartItemQuantity.ts). Commit `fa36c2f`.
+
+The request check refuses more than 99, and adding to a line checks the sum inside the lock. The migration cuts older lines to 99 and adds a database check, because a cart filled before the limit could still be ordered.
 
 ## Cancel against confirm
 
@@ -57,6 +79,16 @@ Logout uses the same update, limited to the token's owner, and still succeeds wh
 
 Tests: [repository](../../tests/repositories/refresh-token.repository.test.ts) and [service](../../tests/services/refresh-token.service.test.ts), including "lets exactly one of two simultaneous uses of the same token succeed".
 
+## A sign-in code works once
+
+Code: `claimOtpAttempt` and `markOtpAsUsed` in [otp.repository.ts](../../src/repositories/otp.repository.ts), `verifyOtp` in [otp.service.ts](../../src/services/otp.service.ts). Commit `6819ef9`. Reasons in [ADR 14](adr/0014-count-guesses-first.md).
+
+A guess is counted first, in one `UPDATE` that works at most five times per code, and only then compared. A right code is marked as used in a second `UPDATE` that only one request can win.
+
+**Limits:** two "send code" requests at the same moment can leave two working codes. With `OTP_TEST_CODE_ENABLED=true`, 123456 can still open several sessions at once.
+
+Tests: [service](../../tests/services/otp.service.test.ts) and [repository](../../tests/repositories/otp.repository.test.ts).
+
 ## The test code 123456
 
 Code: `otpTestCodeEnabled` in [env.ts](../../src/config/env.ts), `verifyOtp` in [otp.service.ts](../../src/services/otp.service.ts). Commit `c35053b`.
@@ -78,6 +110,28 @@ An inactive or unknown restaurant answers 404. Any status other than `open` answ
 Owner changes save the whole restaurant record that was read, so two edits at the same moment can overwrite each other (`setStatus` and `updateRestaurant` in [restaurant.repository.ts](../../src/repositories/restaurant.repository.ts)).
 
 Tests: [place-order-restaurant-status.test.ts](../../tests/services/place-order-restaurant-status.test.ts).
+
+## The average rating
+
+Code: `saveRatingAndAverage` in [rating.service.ts](../../src/services/rating.service.ts). Commit `d23b7f0`.
+
+One transaction locks the restaurant row, checks that the order has no rating yet, saves the rating, calculates the average of all the restaurant's ratings and stores it with two decimals. The lock comes first, so two ratings at once cannot each miss the other. It does not block orders.
+
+**Effect to know:** the seed's 4.60 has no ratings behind it, so the first real rating replaces it completely.
+
+**Limit:** an owner edit saves the whole restaurant as it was read, so one that overlaps a rating can bring back the old average until the next rating.
+
+Tests: [rating.service.test.ts](../../tests/services/rating.service.test.ts), [rating-average.repository.test.ts](../../tests/repositories/rating-average.repository.test.ts).
+
+## Requests that cannot be read
+
+Code: [error-handler.middleware.ts](../../src/middlewares/error-handler.middleware.ts). Commit `0c4088d`.
+
+Errors from Express and its body parsers keep their own 4xx status and get a fixed message of ours. Their own message is never used, because Node's JSON message quotes part of the text. They are not logged. An unexpected error is logged with its name, message, stack and code only, because a failed query also carries its values.
+
+**Limit:** outside production a 500 still answers with the error's own message, and a database message can quote a value.
+
+Tests: [request-errors.integration.test.ts](../../tests/integration/request-errors.integration.test.ts), [error-handler.middleware.test.ts](../../tests/middlewares/error-handler.middleware.test.ts).
 
 ## Cancelled orders stay out of the money
 
@@ -115,4 +169,4 @@ Tests: [rate-limit.middleware.test.ts](../../tests/middlewares/rate-limit.middle
 
 ## What was tested on a real database
 
-The unit tests replace the database with mocks, so they cannot prove how PostgreSQL handles two requests at once. The results on real PostgreSQL came from a one-time script that is not in the repo. See [tests.md](tests.md).
+The unit tests replace the database with mocks, so they cannot prove how PostgreSQL handles two requests at once. The results on real PostgreSQL came from one-time scripts that are not in the repo. See [tests.md](tests.md).
