@@ -1,6 +1,7 @@
 import { EntityManager, Repository } from 'typeorm';
 import { AppDataSource } from '../database/data-source';
 import { Cart, CartItem, MenuItem } from '../models';
+import { isOrderable } from '../shared/menu-item';
 import { CartItemResponse, CheckoutCartItem, InsertCartLineData } from '../types/cart';
 
 export class CartRepository {
@@ -25,7 +26,10 @@ export class CartRepository {
   }
 
   async findItemById(itemId: number): Promise<MenuItem | null> {
-    return this.items.findOne({ where: { itemId } });
+    return this.items.findOne({
+      where: { itemId },
+      relations: { menu: true, categories: true },
+    });
   }
 
   async findItemsByCartId(cartId: number): Promise<CartItem[]> {
@@ -96,6 +100,8 @@ export class CartRepository {
       .createQueryBuilder('cart')
       .leftJoinAndSelect('cart.cartItems', 'cartItem')
       .leftJoinAndSelect('cartItem.item', 'item')
+      .leftJoinAndSelect('item.menu', 'menu')
+      .leftJoinAndSelect('item.categories', 'category')
       .where('cart.customerId = :customerId', { customerId })
       .orderBy('cartItem.cartItemId', 'ASC')
       .getOne();
@@ -136,7 +142,7 @@ export class CartRepository {
           unitPrice: Number(cartItem.price),
           quantity: cartItem.quantity,
           totalPrice: Number(cartItem.totalPrice),
-          isAvailable: cartItem.item.isAvailable,
+          isAvailable: isOrderable(cartItem.item),
         },
       ];
     });

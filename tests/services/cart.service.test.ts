@@ -40,6 +40,8 @@ describe('CartService addItem', () => {
       restaurantId: 7,
       price: '8.50',
       isAvailable: true,
+      menu: { isActive: true },
+      categories: [{ isActive: true }],
     }));
   });
 
@@ -81,6 +83,50 @@ describe('CartService addItem', () => {
       message: CART_ERRORS.DIFFERENT_RESTAURANT,
     });
     assert.equal(insertItem.mock.calls.length, 0);
+  });
+
+  const hidden = [
+    ['the dish is unavailable', { isAvailable: false }],
+    ['its menu is disabled', { menu: { isActive: false } }],
+    ['its only category is disabled', { categories: [{ isActive: false }] }],
+    ['it has no category', { categories: [] }],
+  ] as const;
+
+  for (const [reason, overrides] of hidden) {
+    it(`answers 409 and adds nothing when ${reason}`, async () => {
+      findItemsByCartId.mock.mockImplementation(async () => []);
+      findItemById.mock.mockImplementation(async () => ({
+        itemId: 10,
+        restaurantId: 7,
+        price: '8.50',
+        isAvailable: true,
+        menu: { isActive: true },
+        categories: [{ isActive: true }],
+        ...overrides,
+      }));
+
+      await assert.rejects(service.addItem(4, 10, 1), {
+        statusCode: 409,
+        message: CART_ERRORS.ITEM_UNAVAILABLE,
+      });
+      assert.equal(insertItem.mock.calls.length, 0);
+    });
+  }
+
+  it('adds a dish that still has one active category', async () => {
+    findItemsByCartId.mock.mockImplementation(async () => []);
+    findItemById.mock.mockImplementation(async () => ({
+      itemId: 10,
+      restaurantId: 7,
+      price: '8.50',
+      isAvailable: true,
+      menu: { isActive: true },
+      categories: [{ isActive: false }, { isActive: true }],
+    }));
+
+    await service.addItem(4, 10, 1);
+
+    assert.equal(insertItem.mock.calls.length, 1);
   });
 
   it('answers 404 when the item does not exist', async () => {

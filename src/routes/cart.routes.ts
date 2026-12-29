@@ -59,7 +59,11 @@ registry.registerPath({
     401: { description: 'Authentication required', ...errorContent },
     403: { description: 'Account is deactivated or phone is not verified', ...errorContent },
     404: { description: 'Item not found', ...errorContent },
-    409: { description: 'Item is unavailable or the cart holds another restaurant', ...errorContent },
+    409: {
+      description:
+        'Item is unavailable, its menu or all its categories are disabled, or the cart holds another restaurant',
+      ...errorContent,
+    },
   },
 });
 

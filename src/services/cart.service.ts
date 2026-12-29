@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { AppError, CART_ERRORS, RESTAURANT_ERRORS } from '../errors';
 import { Cart, CartItem, MenuItem } from '../models';
 import { cartRepository } from '../repositories/cart.repository';
+import { isOrderable } from '../shared/menu-item';
 import { toMoney } from '../shared/money';
 import { CartItemResponse, CheckoutCartItem } from '../types/cart';
 
@@ -119,7 +120,7 @@ export class CartService {
       throw AppError.notFound(RESTAURANT_ERRORS.ITEM_NOT_FOUND);
     }
 
-    if (!item.isAvailable) {
+    if (!isOrderable(item)) {
       throw AppError.conflict(CART_ERRORS.ITEM_UNAVAILABLE);
     }
 
