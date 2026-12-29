@@ -8,7 +8,7 @@ Size of the fix: **small** is a few lines and a test, **medium** touches several
 
 These are missing on purpose, because both need an outside service:
 
-- **Online payment.** Orders are recorded with a pending payment and no provider is called ([order.service.ts:296](../../src/services/order.service.ts#L319)).
+- **Online payment.** Orders are recorded with a pending payment and no provider is called ([order.service.ts:321](../../src/services/order.service.ts#L321)).
 - **Sending sign-in codes by SMS.** The code is written to the log in development only, and marked as a TODO ([customer-auth.service.ts:174](../../src/services/customer/customer-auth.service.ts#L174)). In production nobody receives a code, so new customers cannot verify their phone.
 
 There is also no app for customers, owners or admins. The screens in the README are a design preview.
@@ -23,27 +23,21 @@ There is also no app for customers, owners or admins. The screens in the README 
 
 ## Bugs on the main paths
 
-**4. A delivered cash order still says "payment pending".** Nothing ever marks an order or its payment as paid ([order.service.ts:111](../../src/services/order.service.ts#L111)). The dashboard counts orders, not payments, which [the dashboard handover](../dashboard-reports/handover.md#known-gaps) records as a product decision. Small once someone decides who confirms the cash.
+**4. A delivered cash order still says "payment pending".** Nothing ever marks an order or its payment as paid ([order.service.ts:112](../../src/services/order.service.ts#L112)). The dashboard counts orders, not payments, which [the dashboard handover](../dashboard-reports/handover.md#known-gaps) records as a product decision. Small once someone decides who confirms the cash.
 
 **5. Two registrations at once with one phone get 500 instead of 409.** The database stops the second, so no duplicate is saved, but nothing turns that into a clear answer ([user.service.ts:14](../../src/services/user.service.ts#L14)). Ratings and first carts had the same problem and are fixed. Small: translate the database's "already exists" error to 409.
 
 **6. A deleted dish leaves a hidden cart line.** The customer no longer sees it, but it still counts when they add a dish from another restaurant, so a cart that looks empty can answer 409. Clearing the cart fixes it (`findItemsByCartId` and `getCartItems` in [cart.repository.ts](../../src/repositories/cart.repository.ts)). Small.
 
-**7. A very large item id answers 500.** Run on 2026-12-29: adding item `1000000000000` to the cart answers 500, because the number does not fit the column. Quantity had the same problem and is fixed; ids in other requests have no maximum either ([add-cart-item.dto.ts](../../src/dtos/cart/add-cart-item.dto.ts)). Small: one shared rule for ids.
-
-**8. A line worth more than 99,999,999.99 answers 500.** Run on 2026-12-29 with a price of 2,000,000 and a quantity of 99. The total does not fit the column ([cart-item.entity.ts](../../src/models/cart/cart-item.entity.ts)). Nothing is saved. Small: a sensible maximum price for a dish.
-
-**9. Search still finds dishes from a disabled category.** Run on 2026-12-29. The menu hides them and the cart refuses them, but search looks only at the menu and the dish ([menu-item.repository.ts](../../src/repositories/menu-item.repository.ts#L67)). Small.
-
 ## Accounts and access
 
-**10. Nobody approves a restaurant.** Anyone can register one, and its owner can now open it. `approvedAt` and `rejectedAt` exist, but only the seed sets the first and nothing reads either ([restaurant.service.ts:143](../../src/services/restaurant/restaurant.service.ts#L143), [restaurant.entity.ts:85](../../src/models/restaurant.entity.ts#L85)). The owner's phone is not verified either. Large: someone must decide whether approval is wanted.
+**7. Nobody approves a restaurant.** Anyone can register one, and its owner can now open it. `approvedAt` and `rejectedAt` exist, but only the seed sets the first and nothing reads either ([restaurant.service.ts:143](../../src/services/restaurant/restaurant.service.ts#L143), [restaurant.entity.ts:85](../../src/models/restaurant.entity.ts#L85)). The owner's phone is not verified either. Large: someone must decide whether approval is wanted.
 
-**11. Owners and admins cannot reset a password.** Only customers have those endpoints ([customer.routes.ts:357](../../src/routes/customer.routes.ts#L357), [admin.routes.ts](../../src/routes/admin.routes.ts), [restaurant.routes.ts](../../src/routes/restaurant/restaurant.routes.ts)). Medium, and it needs SMS or email.
+**8. Owners and admins cannot reset a password.** Only customers have those endpoints ([customer.routes.ts:357](../../src/routes/customer.routes.ts#L357), [admin.routes.ts](../../src/routes/admin.routes.ts), [restaurant.routes.ts](../../src/routes/restaurant/restaurant.routes.ts)). Medium, and it needs SMS or email.
 
-**12. Accounts cannot be blocked.** `user.isActive` is stored, but no sign-in or access check reads it. Customers have their own active flag, which is checked ([user.entity.ts:48](../../src/models/user.entity.ts#L48), [admin-auth.service.ts:77](../../src/services/admin-auth.service.ts#L77), [restaurant-auth.service.ts:62](../../src/services/restaurant-auth.service.ts#L62)). Small for the check; there is no endpoint to set it.
+**9. Accounts cannot be blocked.** `user.isActive` is stored, but no sign-in or access check reads it. Customers have their own active flag, which is checked ([user.entity.ts:48](../../src/models/user.entity.ts#L48), [admin-auth.service.ts:77](../../src/services/admin-auth.service.ts#L77), [restaurant-auth.service.ts:62](../../src/services/restaurant-auth.service.ts#L62)). Small for the check; there is no endpoint to set it.
 
-**13. Smaller sign-in gaps.**
+**10. Smaller sign-in gaps.**
 
 - Refresh uses up the old token and saves the new one in two steps. A password reset or deactivation in between misses the new token ([customer-auth.service.ts:144](../../src/services/customer/customer-auth.service.ts#L144)).
 - After a password reset, an access token already handed out works until it expires, 15 minutes by default ([env.ts:45](../../src/config/env.ts#L45)).
@@ -55,13 +49,13 @@ Small to medium together.
 
 ## Limits under load
 
-**14. Request limits are counted inside each running copy of the app.** A restart clears them, and two copies allow twice as much, because no shared store is set ([rate-limit.middleware.ts:77](../../src/middlewares/rate-limit.middleware.ts#L77)). Medium: needs a shared store such as Redis.
+**11. Request limits are counted inside each running copy of the app.** A restart clears them, and two copies allow twice as much, because no shared store is set ([rate-limit.middleware.ts:77](../../src/middlewares/rate-limit.middleware.ts#L77)). Medium: needs a shared store such as Redis.
 
-**15. The visitor's address can be faked behind a proxy other than Cloudflare.** Once `TRUST_PROXY` is a number, the `cf-connecting-ip` header is believed. A proxy that does not remove or replace it lets a caller pick a new address each time and avoid the limits ([client-ip.ts:18](../../src/middlewares/client-ip.ts#L18)). Small: put it behind its own setting.
+**12. The visitor's address can be faked behind a proxy other than Cloudflare.** Once `TRUST_PROXY` is a number, the `cf-connecting-ip` header is believed. A proxy that does not remove or replace it lets a caller pick a new address each time and avoid the limits ([client-ip.ts:18](../../src/middlewares/client-ip.ts#L18)). Small: put it behind its own setting.
 
-**16. An order can land in the instant a restaurant closes.** The status is read before the order is written ([restaurant.handler.ts:7](../../src/handlers/place-order/restaurant.handler.ts#L7), [order.service.ts:49](../../src/services/order.service.ts#L49)). The owner can still cancel it. Small: check again inside the order's transaction.
+**13. An order can land in the instant a restaurant closes.** The status is read before the order is written ([restaurant.handler.ts:7](../../src/handlers/place-order/restaurant.handler.ts#L7), [order.service.ts:50](../../src/services/order.service.ts#L50)). The owner can still cancel it. Small: check again inside the order's transaction.
 
-**17. Two owner edits at once can undo each other.** Name, status and active changes each save the whole restaurant as it was read, so an edit to the name can bring back an old status. It can also bring back an old average rating, until the next rating is saved ([restaurant.repository.ts:119](../../src/repositories/restaurant.repository.ts#L119)). Small: update only the changed columns.
+**14. Two owner edits at once can undo each other.** Name, status and active changes each save the whole restaurant as it was read, so an edit to the name can bring back an old status. It can also bring back an old average rating, until the next rating is saved ([restaurant.repository.ts:119](../../src/repositories/restaurant.repository.ts#L119)). Small: update only the changed columns.
 
 ## Tidying
 
@@ -83,6 +77,12 @@ The eight problems Shady asked to fix before the merge:
 - Broken or oversized JSON answered 500 and put the text, passwords included, in the log: `0c4088d`
 - Quantity had no maximum: `fa36c2f`
 - Nine known security alerts in packages: `b3b9970`
+
+Three smaller ones found during that work:
+
+- An id too large for the database answered 500: `2ead128`
+- A cart line or an order worth more than 99,999,999.99 answered 500: `3cf7077`
+- Search listed dishes from a disabled category: `85d002e`
 
 Earlier on this branch:
 

@@ -4,7 +4,7 @@ For whoever picks this up next: where the branch stands, how to run it, and what
 
 ## Where the branch stands
 
-The branch to try is `claude/optimistic-dirac-h9io3a`. It holds everything from `claude/beautiful-brahmagupta-yrsw3s`, plus eight fixes. It starts from this copy's `main` (`4671135`) and is not merged. It adds:
+The branch to try is `claude/optimistic-dirac-h9io3a`. It holds everything from `claude/beautiful-brahmagupta-yrsw3s`, plus eight fixes and three smaller ones. It starts from this copy's `main` (`4671135`) and is not merged. It adds:
 
 - `7e8fc61`: the team's `main` as of `881f8fb`, with every author's commits kept
 - `d004a86`: API docs that point the admin sign-in at `SEED_PASSWORD`
@@ -24,6 +24,12 @@ The eight fixes, asked for before the merge:
 - `0c4088d`: broken JSON answers 400, and nothing sent reaches the log
 - `fa36c2f`: at most 99 of one dish
 - `b3b9970`: packages without known security alerts
+
+Three smaller ones found on the way:
+
+- `2ead128`: an id too large for the database answers 400
+- `3cf7077`: a cart line or an order above 99,999,999.99 answers 400
+- `85d002e`: search lists only dishes that can be ordered
 
 **For anyone building an app on this:** after a 409 from `POST /orders`, show the message and load the cart again, because its prices may be new.
 

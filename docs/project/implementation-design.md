@@ -46,11 +46,19 @@ Code: `isOrderable` in [menu-item.ts](../../src/shared/menu-item.ts). Commit `8a
 
 Adding and checkout share one rule: the dish is available, its menu is enabled and at least one of its categories is active. This is what the customer menu shows. A dish in two categories stays orderable while one of them is active. An unavailable dish already in the cart stays there and blocks checkout until it is removed or enabled again.
 
+Search has the same rule written in SQL, in `searchAvailableItems` ([menu-item.repository.ts](../../src/repositories/menu-item.repository.ts), commit `85d002e`), so its pages and totals stay right. Change both together.
+
 ## Quantity limit
 
 Code: [cart-limits.ts](../../src/types/cart/cart-limits.ts), [the migration](../../src/database/migrations/1798502500000-LimitCartItemQuantity.ts). Commit `fa36c2f`.
 
 The request check refuses more than 99, and adding to a line checks the sum inside the lock. The migration cuts older lines to 99 and adds a database check, because a cart filled before the limit could still be ordered.
+
+## Largest amount
+
+Code: `checkLineTotal` in [cart.service.ts](../../src/services/cart.service.ts), `refreshChangedPrices` in [cart.repository.ts](../../src/repositories/cart.repository.ts), `checkOrderTotal` in [order.service.ts](../../src/services/order.service.ts). Commit `3cf7077`.
+
+The money columns hold at most 99,999,999.99. The cart checks a line before writing it. At checkout a raised price can also take a line past the limit. There PostgreSQL refuses the update, and that one error is turned into a 400. Checking first would leave a gap in which the price could change again. The order total is checked after the prices are known to be current. In every case the transaction rolls back and the cart stays as it was.
 
 ## Cancel against confirm
 

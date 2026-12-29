@@ -32,6 +32,8 @@ The API is Express 5, TypeScript, TypeORM and PostgreSQL with PostGIS. The gener
 4. the router: strict sign-in limits where used, sign-in check, validation, controller
 5. 404 handler, then [error handler](../../src/middlewares/error-handler.middleware.ts), which answers 400, 413 or 415 to a request it cannot read, hides unexpected error messages in production, and never logs what was sent
 
+Every id in a request may be at most 2147483647, the largest the database holds ([id.ts](../../src/shared/id.ts), commit `2ead128`). A larger one gets 400.
+
 ## Modules
 
 All paths are under `API_PREFIX`, `/api/v1` by default.
@@ -60,8 +62,8 @@ Flowcharts and sequence diagrams for most customer and restaurant endpoints are 
 
 ## Cart and orders
 
-- A customer has one cart, and a cart holds dishes from one restaurant. A dish from a second restaurant is refused with 409. A dish has one line, with at most 99 of it. Each line stores its price and line total ([cart.service.ts](../../src/services/cart.service.ts), commits `638f972`, `56e768c`).
-- A dish customers cannot see, because it, its menu or all its categories are off, is refused with 409 when added and 400 at checkout ([menu-item.ts](../../src/shared/menu-item.ts)).
+- A customer has one cart, and a cart holds dishes from one restaurant. A dish from a second restaurant is refused with 409. A dish has one line, with at most 99 of it. Each line stores its price and line total ([cart.service.ts](../../src/services/cart.service.ts), commits `638f972`, `56e768c`). A line and an order can be worth at most 99,999,999.99; above that the answer is 400 ([money.ts](../../src/shared/money.ts), commit `3cf7077`).
+- A dish customers cannot see, because it, its menu or all its categories are off, is refused with 409 when added and 400 at checkout ([menu-item.ts](../../src/shared/menu-item.ts)). Search leaves it out too (commit `85d002e`).
 - Every change to a cart first locks it ([ADR 12](adr/0012-lock-the-cart.md)).
 - `POST /orders` runs five checks in order: cart, restaurant, address, payment method, totals ([chain](../../src/handlers/place-order/index.ts)). It then locks the cart, compares its prices with the menu and its lines with the ones it checked, and writes the order, its lines, the first tracking entry and a pending payment in one transaction. The service fee is always 0 ([order-calculation.handler.ts](../../src/handlers/place-order/order-calculation.handler.ts)).
 - The restaurant moves an order through `pending`, `confirmed`, `preparing`, `onTheWay`, `delivered`. A customer can cancel while it is pending; a restaurant can also cancel once it is confirmed.

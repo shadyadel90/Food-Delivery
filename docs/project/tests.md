@@ -10,12 +10,12 @@ The same four checks run before every commit ([.husky/pre-commit](../../.husky/p
 
 ## Results
 
-Run on 2026-12-29 on the code at commit `37e93ed`, with Node 22.24.0, pnpm 10.30.2 and the locked packages.
+Run on 2026-12-29 on the code at commit `85d002e`, with Node 22.24.0, pnpm 10.30.2 and the locked packages.
 
 - `pnpm lint`: no errors
-- `pnpm lint:arch`: no errors, 341 modules and 904 dependencies
+- `pnpm lint:arch`: no errors, 342 modules and 920 dependencies
 - `pnpm typecheck` and `pnpm build`: no errors
-- Tests: 556 passed, 0 failed, in 62 files. Before the eight fixes there were 486 in 55 files.
+- Tests: 565 passed, 0 failed, in 64 files. There were 556 in 62 files after the eight fixes, and 486 in 55 before them.
 - `pnpm audit --prod` and `pnpm audit`: no known vulnerabilities. Before, `--prod` listed 9.
 
 | Folder | Files | Tests |
@@ -23,14 +23,14 @@ Run on 2026-12-29 on the code at commit `37e93ed`, with Node 22.24.0, pnpm 10.30
 | [config](../../tests/config) | 2 | 12 |
 | [controllers](../../tests/controllers) | 4 | 58 |
 | [database](../../tests/database) | 1 | 1 |
-| [dtos](../../tests/dtos) | 14 | 51 |
+| [dtos](../../tests/dtos) | 15 | 53 |
 | [integration](../../tests/integration) | 5 | 107 |
 | [mappers](../../tests/mappers) | 3 | 10 |
 | [middlewares](../../tests/middlewares) | 6 | 60 |
-| [repositories](../../tests/repositories) | 5 | 19 |
-| [services](../../tests/services) | 21 | 236 |
+| [repositories](../../tests/repositories) | 6 | 21 |
+| [services](../../tests/services) | 21 | 241 |
 | [shared](../../tests/shared) | 1 | 2 |
-| Total | 62 | 556 |
+| Total | 64 | 565 |
 
 The "integration" tests send real HTTP requests to the app, but not to a real database.
 
@@ -41,6 +41,9 @@ The "integration" tests send real HTTP requests to the app, but not to a real da
 - A cart line stores its price and total, a dish from a second restaurant gets 409, and an unknown dish gets 404: [cart.service.test.ts](../../tests/services/cart.service.test.ts).
 - A cart that was already ordered does not produce a second order. A cancel and a confirm on the same order cannot both win: [order-actions.service.test.ts](../../tests/services/order-actions.service.test.ts).
 - A dish from a disabled menu or category is refused, five adds at once keep one line with the full quantity, and a line stops at 99: [cart.service.test.ts](../../tests/services/cart.service.test.ts), [cart.repository.test.ts](../../tests/repositories/cart.repository.test.ts), [cart-quantity.dto.test.ts](../../tests/dtos/cart-quantity.dto.test.ts).
+- Every id in the API document has the largest value the database holds, so a new endpoint without the limit fails the test: [id-limit.dto.test.ts](../../tests/dtos/id-limit.dto.test.ts).
+- A line or an order above 99,999,999.99 gets 400 and nothing is written: [cart.service.test.ts](../../tests/services/cart.service.test.ts), [order-actions.service.test.ts](../../tests/services/order-actions.service.test.ts).
+- Search asks the database only for dishes that can be ordered: [menu-item.repository.test.ts](../../tests/repositories/menu-item.repository.test.ts).
 - A changed price answers 409, writes no order and keeps the cart. A cart edited during checkout is not ordered: [order-actions.service.test.ts](../../tests/services/order-actions.service.test.ts).
 - A rating and the new average are saved in one transaction: [rating.service.test.ts](../../tests/services/rating.service.test.ts).
 - An order is refused with 409, and nothing is written, when the restaurant is busy, paused or closed. An inactive or unknown restaurant gets 404: [place-order-restaurant-status.test.ts](../../tests/services/place-order-restaurant-status.test.ts).
@@ -60,6 +63,25 @@ The "integration" tests send real HTTP requests to the app, but not to a real da
 - The lock file holds no version of the six packages below its patched one: [patched-packages.test.ts](../../tests/config/patched-packages.test.ts).
 - Cancelled orders are left out of the dashboard money: [dashboard.repository.test.ts](../../tests/repositories/dashboard.repository.test.ts).
 - The seed stops when `SEED_PASSWORD` is missing: [seed-password.test.ts](../../tests/database/seed-password.test.ts).
+
+## The three small fixes on a real database
+
+Run on 2026-12-29, set up like the run below, on a new database with all 23 migrations and the seed. The same script ran on the old code (`3629a3e`), where 13 checks failed, and on `85d002e`, where all passed. The script for the eight fixes then passed twice more on `85d002e`.
+
+| Check | Old code | New code |
+|---|---|---|
+| 1e12 for each of the 56 ids in paths | 500 for most | 400 for all |
+| 1e12 for ids in a body: dish, address, payment method, customer, category | 500 | 400 |
+| 2147483647, the largest id | 404 | 404 |
+| 99 of a dish priced 2,000,000 | 500 | 400, cart empty |
+| Adding to or editing a line past the limit | 500 | 400, cart as it was |
+| Checkout after a new price takes a line past the limit | 500 | 400, no order, cart as it was |
+| Checkout when the whole order is past the limit | 500 | 400, no order, cart as it was |
+| An order of exactly 99,999,999.99 | 201 | 201 |
+| Search for a dish whose only category is disabled | listed | not listed, and the cart refuses it |
+| Search for a dish with one of its two categories active | listed | listed once |
+
+A page number of 1e15 answers 200 with an empty page, so pages needed no change.
 
 ## The eight fixes on a real database
 
@@ -112,12 +134,12 @@ All 21 migrations ran on an empty database, and the seed ran twice without an er
 
 - No automated test uses a real database. Migrations, database constraints and real simultaneous requests were only checked in the runs above.
 - These have no test file of their own: saved addresses ([address.service.ts](../../src/services/address.service.ts)) and payment methods ([payment-method.service.ts](../../src/services/payment-method.service.ts)).
-- The speed checks in [scripts/perf](../../scripts/perf/diagnosis.md) need a real database and are not part of `pnpm test` or GitHub. Run by hand on 2026-12-29 with 100,000 orders, all 9 queries passed; the slowest took 12.9 ms.
+- The speed checks in [scripts/perf](../../scripts/perf/diagnosis.md) need a real database and are not part of `pnpm test` or GitHub. Run by hand on 2026-12-29 with 100,000 orders, all 9 queries passed; the slowest took 12.9 ms. That was before the three small fixes, which changed none of the 9. The menu search is not one of them, so its speed was not measured.
 
 **By this job**
 
-- `docker compose up --build`. The image cannot be built on the test machine, which blocks the Alpine package site. After the eight fixes only the database ran in Docker.
-- Node 20 after the eight fixes. The 486 earlier tests passed on it.
+- `docker compose up --build`. The image cannot be built on the test machine, which blocks the Alpine package site. After the fixes only the database ran in Docker.
+- Node 20 after the fixes. The 486 earlier tests passed on it.
 - The two new migrations on a copy of real data
 - A Mac
 - GitHub Actions on this branch

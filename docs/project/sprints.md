@@ -108,3 +108,13 @@ Made on `claude/optimistic-dirac-h9io3a`, which continues from `50be739`. Shady 
 | 7 | `fa36c2f` | At most 99 of one dish |
 | 8 | `b3b9970` | Packages without known alerts |
 | | `37e93ed` | Diagrams that match |
+
+**2026-12-29: three small fixes**
+
+Found while making the eight. Shady asked to fix them too. They were small enough for one agent.
+
+| Commit | Work |
+|---|---|
+| `2ead128` | 400 for an id larger than the database can hold |
+| `3cf7077` | 400 for a cart line or an order worth too much |
+| `85d002e` | Search lists only dishes that can be ordered |
