@@ -21,7 +21,7 @@ registry.registerPath({
   tags: ['Admin Auth'],
   summary: 'Platform admin login',
   description:
-    'Authenticates a platform admin (or super_admin) with phone number and password. Seeded admin: +970599000000 / password.',
+    'Authenticates a platform admin (or super_admin) with phone number and password. Seeded admin: +970599000000 with the SEED_PASSWORD from .env.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
