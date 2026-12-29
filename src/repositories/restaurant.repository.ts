@@ -122,6 +122,29 @@ export class RestaurantRepository {
     return this.restaurants.save(restaurant);
   }
 
+  /** Holds the row until the transaction ends. Does not block new orders, menus or cart lines. */
+  async lockById(restaurantId: number, manager: EntityManager): Promise<void> {
+    await manager
+      .getRepository(Restaurant)
+      .createQueryBuilder('restaurant')
+      .select('restaurant.restaurantId', 'restaurantId')
+      .where('restaurant.restaurantId = :restaurantId', { restaurantId })
+      .setLock('for_no_key_update')
+      .getRawOne();
+  }
+
+  async setAverageRating(
+    restaurantId: number,
+    averageRating: string | null,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.getRepository(Restaurant).update(
+      { restaurantId },
+      // Keeps updated_at, which TypeORM would otherwise change: the owner edited nothing.
+      { averageRating, updatedAt: () => '"updated_at"' },
+    );
+  }
+
   async updateRestaurant(restaurant: Restaurant, data: UpdateRestaurantData): Promise<Restaurant> {
     this.applyRestaurantChanges(restaurant, data);
 

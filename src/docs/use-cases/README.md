@@ -1190,7 +1190,7 @@ A customer cancels only a pending order. A restaurant cancels a pending or confi
 
 ### Rate delivered order
 
-`POST /customers/orders/:orderId/rating` — creates one rating after delivery. The lookup is for that customer. An existing rating returns **409** and is not updated.
+`POST /customers/orders/:orderId/rating` — creates one rating after delivery and recalculates the restaurant's average (two decimals) from all its ratings, in one transaction. The lookup is for that customer. An existing rating returns **409** and is not updated.
 
 ### Cancel restaurant order
 

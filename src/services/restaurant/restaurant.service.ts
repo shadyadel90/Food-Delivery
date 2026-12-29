@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm';
 import { RestaurantStatus } from '../../enums';
 import { AppError, RESTAURANT_ERRORS } from '../../errors';
 import { Menu, Restaurant } from '../../models';
@@ -125,6 +126,18 @@ export class RestaurantService {
     }
 
     return restaurantRepository.setStatus(restaurant, status);
+  }
+
+  async lockRestaurant(restaurantId: number, manager: EntityManager): Promise<void> {
+    await restaurantRepository.lockById(restaurantId, manager);
+  }
+
+  async setAverageRating(
+    restaurantId: number,
+    averageRating: string | null,
+    manager: EntityManager,
+  ): Promise<void> {
+    await restaurantRepository.setAverageRating(restaurantId, averageRating, manager);
   }
 
   async registerRestaurant(input: RegisterRestaurantInput): Promise<Restaurant> {

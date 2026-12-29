@@ -555,7 +555,7 @@ registry.registerPath({
   tags: ['Customer'],
   summary: 'Rate a delivered order',
   description:
-    'Creates one rating and optional comment for a delivered order owned by the authenticated customer. A second rating for the same order is rejected. Requires a customer Bearer access token.',
+    "Creates one rating and optional comment for a delivered order owned by the authenticated customer. The restaurant's average rating is updated with it. A second rating for the same order is rejected. Requires a customer Bearer access token.",
   security: CUSTOMER_BEARER_SECURITY,
   request: {
     params: OrderDetailsParamsDto,
