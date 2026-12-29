@@ -35,6 +35,8 @@ services:
 
   postgres:
     image: postgis/postgis:16-3.5-alpine
+    # Published for amd64 only. Without this line, Macs with an Apple chip find no matching image.
+    platform: linux/amd64
     container_name: food-delivery-postgres
     restart: unless-stopped
     environment:
