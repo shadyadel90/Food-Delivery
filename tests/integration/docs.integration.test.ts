@@ -28,12 +28,16 @@ describe('API documentation availability', () => {
     try {
       const uiResponse = await fetch(`${appServer.baseUrl}/docs/`);
       const specResponse = await fetch(`${appServer.baseUrl}/docs.json`);
-      const specBody = (await specResponse.json()) as { openapi?: string };
+      const specBody = (await specResponse.json()) as {
+        openapi?: string;
+        info?: { description?: string };
+      };
 
       assert.equal(uiResponse.status, 200);
       assert.match(String(uiResponse.headers.get('content-type')), /text\/html/);
       assert.equal(specResponse.status, 200);
       assert.equal(specBody.openapi, '3.0.3');
+      assert.match(String(specBody.info?.description), /malformed.* 400.*too large.* 413/);
     } finally {
       await appServer.close();
     }

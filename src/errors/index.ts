@@ -9,6 +9,7 @@ export {
   ORDER_ERRORS,
   PAYMENT_METHOD_ERRORS,
   RATING_ERRORS,
+  REQUEST_ERRORS,
   RESTAURANT_ERRORS,
 } from './messages';
 
