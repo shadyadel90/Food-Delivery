@@ -66,7 +66,7 @@ const SURVIVOR_REASON = {
     'highly selective indexed count (restaurant_id + 30-day window + status) — the ' +
     'restaurant row lookup stays tiny at any volume',
   'cart.getCartWithItemsByCustomerId':
-    'point lookup: one cart plus its items via IDX_cart_item_cart_id — constant work',
+    'point lookup: one cart plus its items via UQ_cart_item_cart_id_item_id — constant work',
 };
 
 function fmtBytes(bytes) {

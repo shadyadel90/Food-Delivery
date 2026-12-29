@@ -2,69 +2,89 @@ import { EntityManager, Repository } from 'typeorm';
 import { AppDataSource } from '../database/data-source';
 import { Cart, CartItem, MenuItem } from '../models';
 import { isOrderable } from '../shared/menu-item';
+import { toMoney } from '../shared/money';
 import { CartItemResponse, CheckoutCartItem, InsertCartLineData } from '../types/cart';
 
 export class CartRepository {
-  private get carts(): Repository<Cart> {
-    return AppDataSource.getRepository(Cart);
+  private carts(manager?: EntityManager): Repository<Cart> {
+    return (manager ?? AppDataSource.manager).getRepository(Cart);
   }
 
-  private get cartItems(): Repository<CartItem> {
-    return AppDataSource.getRepository(CartItem);
+  private cartItems(manager?: EntityManager): Repository<CartItem> {
+    return (manager ?? AppDataSource.manager).getRepository(CartItem);
   }
 
-  private get items(): Repository<MenuItem> {
-    return AppDataSource.getRepository(MenuItem);
+  async runInTransaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return AppDataSource.manager.transaction(work);
   }
 
   async findByCustomerId(customerId: number): Promise<Cart | null> {
-    return this.carts.findOne({ where: { customerId } });
+    return this.carts().findOne({ where: { customerId } });
   }
 
-  async insertCustomerCart(customerId: number): Promise<Cart> {
-    return this.carts.save(this.carts.create({ customerId }));
+  /**
+   * Holds the customer's cart row until the transaction ends. Everything that changes cart
+   * lines takes this lock first, so changes to one cart run one after another.
+   */
+  async lockByCustomerId(customerId: number, manager: EntityManager): Promise<Cart | null> {
+    return this.carts(manager).findOne({
+      where: { customerId },
+      lock: { mode: 'pessimistic_write' },
+    });
   }
 
-  async findItemById(itemId: number): Promise<MenuItem | null> {
-    return this.items.findOne({
+  /** Does nothing when the customer already has a cart, also when another request just made it. */
+  async insertCustomerCart(customerId: number, manager?: EntityManager): Promise<void> {
+    await this.carts(manager)
+      .createQueryBuilder()
+      .insert()
+      .values({ customerId })
+      .orIgnore()
+      .execute();
+  }
+
+  async findItemById(itemId: number, manager: EntityManager): Promise<MenuItem | null> {
+    return manager.getRepository(MenuItem).findOne({
       where: { itemId },
       relations: { menu: true, categories: true },
     });
   }
 
-  async findItemsByCartId(cartId: number): Promise<CartItem[]> {
-    return this.cartItems.find({ where: { cartId } });
+  async findItemsByCartId(cartId: number, manager: EntityManager): Promise<CartItem[]> {
+    return this.cartItems(manager).find({ where: { cartId } });
   }
 
-  async saveItem(cartItem: CartItem): Promise<CartItem> {
-    return this.cartItems.save(cartItem);
+  async findCartItem(
+    cartId: number,
+    itemId: number,
+    manager: EntityManager,
+  ): Promise<CartItem | null> {
+    return this.cartItems(manager).findOne({ where: { cartId, itemId } });
   }
 
-  async insertItem(data: InsertCartLineData): Promise<CartItem> {
-    const [saved] = await this.cartItems.save([this.cartItems.create(data)]);
-    return saved;
+  async insertItem(data: InsertCartLineData, manager: EntityManager): Promise<void> {
+    const cartItems = this.cartItems(manager);
+
+    await cartItems.save(cartItems.create(data));
   }
 
-  async getCartByCustomerIdWithItem(customerId: number, itemId: number): Promise<Cart | null> {
-    return this.carts
-      .createQueryBuilder('cart')
-      .leftJoinAndSelect('cart.cartItems', 'cartItem', 'cartItem.itemId = :itemId', { itemId })
-      .where('cart.customerId = :customerId', { customerId })
-      .getOne();
+  async updateItemQuantity(
+    cartItemId: number,
+    price: string,
+    quantity: number,
+    manager: EntityManager,
+  ): Promise<void> {
+    const totalPrice = toMoney(Number(price) * quantity);
+
+    await this.cartItems(manager).update({ cartItemId }, { quantity, totalPrice });
   }
 
-  async updateItemQuantity(cartItemId: number, price: string, quantity: number): Promise<void> {
-    const totalPrice = (Number(price) * quantity).toFixed(2);
-
-    await this.cartItems.update({ cartItemId }, { quantity, totalPrice });
+  async removeItem(cartItemId: number, manager: EntityManager): Promise<void> {
+    await this.cartItems(manager).delete({ cartItemId });
   }
 
-  async removeItem(cartItemId: number): Promise<void> {
-    await this.cartItems.delete({ cartItemId });
-  }
-
-  async getCartItems(cartId: number): Promise<CartItemResponse[]> {
-    const rows = await this.cartItems
+  async getCartItems(cartId: number, manager?: EntityManager): Promise<CartItemResponse[]> {
+    const rows = await this.cartItems(manager)
       .createQueryBuilder('cartItem')
       .innerJoin('cartItem.item', 'item')
       .select([
@@ -95,8 +115,7 @@ export class CartRepository {
     customerId: number,
     manager?: EntityManager,
   ): Promise<{ cart: Cart; items: CheckoutCartItem[] } | null> {
-    const carts = manager ? manager.getRepository(Cart) : this.carts;
-    const cart = await carts
+    const cart = await this.carts(manager)
       .createQueryBuilder('cart')
       .leftJoinAndSelect('cart.cartItems', 'cartItem')
       .leftJoinAndSelect('cartItem.item', 'item')
@@ -140,13 +159,8 @@ export class CartRepository {
     return changed;
   }
 
-  /** Returns how many lines this call deleted, so a checkout can tell it lost a race. */
-  async clearCart(cartId: number, manager?: EntityManager): Promise<number> {
-    const cartItems = manager ? manager.getRepository(CartItem) : this.cartItems;
-
-    const result = await cartItems.delete({ cartId });
-
-    return result.affected ?? 0;
+  async clearCart(cartId: number, manager: EntityManager): Promise<void> {
+    await this.cartItems(manager).delete({ cartId });
   }
 
   private toCheckoutItems(cartItems: CartItem[]): CheckoutCartItem[] {

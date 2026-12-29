@@ -16,7 +16,6 @@ export class CartHandler extends BaseOrderHandler {
       throw AppError.badRequest(ORDER_ERRORS.ITEMS_UNAVAILABLE);
     }
 
-    ctx.cart = cartWithItems.cart;
     ctx.items = cartWithItems.items;
     ctx.restaurantId = cartWithItems.items[0].restaurantId;
   }

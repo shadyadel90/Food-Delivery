@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
-import { SelectQueryBuilder } from 'typeorm';
+import { InsertQueryBuilder, SelectQueryBuilder } from 'typeorm';
 import { AppDataSource } from '../../src/database/data-source';
+import { UniqueCartItemPerCart1798502400000 } from '../../src/database/migrations/1798502400000-UniqueCartItemPerCart';
+import { CartItem } from '../../src/models';
 import { CartRepository } from '../../src/repositories/cart.repository';
 
 const repository = new CartRepository();
@@ -75,5 +77,68 @@ describe('CartRepository.refreshChangedPrices', () => {
     assert.match(sql, /"total_price" = "item"."price" \* "line"."quantity"/);
     assert.match(sql, /"line"."price" <> "item"."price"/);
     assert.deepEqual(parameters, [1]);
+  });
+});
+
+describe('CartRepository locking', () => {
+  it('locks the cart row of the customer', async () => {
+    let sql = '';
+    mock.method(
+      SelectQueryBuilder.prototype,
+      'getOne',
+      async function (this: SelectQueryBuilder<object>) {
+        sql = `${this.getQuery()} lock=${this.expressionMap.lockMode}`;
+        return null;
+      },
+    );
+
+    await repository.lockByCustomerId(4, AppDataSource.manager);
+
+    assert.match(sql, /FROM "cart"/);
+    assert.match(sql, /"customer_id" = /);
+    assert.match(sql, /lock=pessimistic_write$/);
+  });
+
+  it('creates a cart without failing when another request already did', async () => {
+    let sql = '';
+    mock.method(
+      InsertQueryBuilder.prototype,
+      'execute',
+      async function (this: InsertQueryBuilder<object>) {
+        sql = this.getQuery();
+        return { identifiers: [], generatedMaps: [], raw: [] };
+      },
+    );
+
+    await repository.insertCustomerCart(4);
+
+    assert.match(sql, /INSERT INTO "cart".*ON CONFLICT DO NOTHING/);
+  });
+});
+
+describe('one line per dish in a cart', () => {
+  it('is declared on the entity', () => {
+    const unique = AppDataSource.getMetadata(CartItem).uniques.find(
+      (candidate) => candidate.name === 'UQ_cart_item_cart_id_item_id',
+    );
+
+    assert.deepEqual(
+      unique?.columns.map((column) => column.databaseName),
+      ['cart_id', 'item_id'],
+    );
+  });
+
+  it('merges existing duplicates before the constraint is added', async () => {
+    const statements: string[] = [];
+    const query = async (sql: string) => {
+      statements.push(sql.trim());
+    };
+
+    await new UniqueCartItemPerCart1798502400000().up({ query } as never);
+
+    assert.deepEqual(
+      statements.map((sql) => sql.split(/\s+/)[0]),
+      ['LOCK', 'UPDATE', 'DELETE', 'ALTER', 'DROP'],
+    );
   });
 });

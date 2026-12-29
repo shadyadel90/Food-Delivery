@@ -6,7 +6,7 @@ import type { OrderService } from '../../src/services/order.service';
 import { mockFn } from '../helpers/mock-fn';
 
 const getActiveRestaurantById = mockFn();
-const clearCartLines = mockFn(async () => 1);
+const clearCartLines = mockFn();
 const insertOrder = mockFn(async () => ({ orderId: 5 }));
 const insertOrderItems = mockFn();
 const insertTrackingOrder = mockFn();
@@ -30,7 +30,7 @@ mock.module('../../src/services/cart.service.ts', {
   namedExports: {
     cartService: {
       getCartWithItemsByCustomerId: async () => ({
-        cart: { cartId: 1, cartItems: [{ cartItemId: 1 }] },
+        cart: { cartId: 1 },
         items: [
           {
             itemId: 10,
@@ -44,6 +44,7 @@ mock.module('../../src/services/cart.service.ts', {
         ],
       }),
       clearCartLines,
+      lockCart: async () => ({ cartId: 1 }),
       refreshChangedPrices: async () => false,
     },
   },

@@ -16,6 +16,8 @@ const runInTransaction = mockFn(async (work: (manager: unknown) => Promise<unkno
 const cancelPendingPayments = mockFn();
 const insertPayment = mockFn();
 const clearCartLines = mockFn();
+const lockCart = mockFn(async () => ({ cartId: 1 }));
+const getCartWithItemsByCustomerId = mockFn();
 const refreshChangedPrices = mockFn(async () => false);
 const handle = mockFn();
 
@@ -39,6 +41,8 @@ mock.module('../../src/services/cart.service.ts', {
     cartService: {
       clearCartLines,
       refreshChangedPrices,
+      lockCart,
+      getCartWithItemsByCustomerId,
     },
   },
 });
@@ -195,9 +199,20 @@ describe('OrderService cancel and status', () => {
 
 describe('OrderService placeOrder', () => {
   const input = { addressId: 3, paymentMethodId: 1 };
+  const line = {
+    itemId: 10,
+    restaurantId: 7,
+    name: 'Burger',
+    unitPrice: 10,
+    quantity: 2,
+    totalPrice: 20,
+    isAvailable: true,
+  };
 
   beforeEach(() => {
+    lockCart.mock.resetCalls();
     refreshChangedPrices.mock.mockImplementation(async () => false);
+    getCartWithItemsByCustomerId.mock.mockImplementation(async () => ({ items: [{ ...line }] }));
     clearCartLines.mock.resetCalls();
     insertOrder.mock.resetCalls();
     insertPayment.mock.resetCalls();
@@ -207,19 +222,31 @@ describe('OrderService placeOrder', () => {
       input,
       restaurantId: 7,
       address: { addressId: 3 },
-      cart: { cartId: 1, cartItems: [{ cartItemId: 1 }, { cartItemId: 2 }] },
+      items: [line],
       orderItems: [],
       serviceFees: '0.00',
       totalAmount: '20.00',
     }));
   });
 
-  it('places the order once the cart lines are claimed', async () => {
-    clearCartLines.mock.mockImplementation(async () => 2);
+  it('locks the cart, then empties it and places the order', async () => {
+    const steps: string[] = [];
+    lockCart.mock.mockImplementation(async () => {
+      steps.push('lock');
+      return { cartId: 1 };
+    });
+    refreshChangedPrices.mock.mockImplementation(async () => {
+      steps.push('compare prices');
+      return false;
+    });
+    clearCartLines.mock.mockImplementation(async () => {
+      steps.push('clear');
+    });
 
     const result = await service.placeOrder(4, input);
 
     assert.equal(result.order.orderId, 5);
+    assert.deepEqual(steps, ['lock', 'compare prices', 'clear']);
     assert.equal(insertOrder.mock.calls.length, 1);
     assert.equal(insertPayment.mock.calls.length, 1);
   });
@@ -227,7 +254,6 @@ describe('OrderService placeOrder', () => {
   it('answers 409, charges nothing and keeps the cart when a price changed', async () => {
     let committed = false;
     refreshChangedPrices.mock.mockImplementation(async () => true);
-    clearCartLines.mock.mockImplementation(async () => 2);
     runInTransaction.mock.mockImplementation(async (work: (manager: unknown) => Promise<unknown>) => {
       const result = await work({});
       committed = true;
@@ -245,7 +271,7 @@ describe('OrderService placeOrder', () => {
   });
 
   it('writes no second order when the cart was already ordered', async () => {
-    clearCartLines.mock.mockImplementation(async () => 0);
+    getCartWithItemsByCustomerId.mock.mockImplementation(async () => null);
 
     await assert.rejects(
       () => service.placeOrder(4, input),
@@ -254,4 +280,22 @@ describe('OrderService placeOrder', () => {
     assert.equal(insertOrder.mock.calls.length, 0);
     assert.equal(insertPayment.mock.calls.length, 0);
   });
+
+  for (const [change, current] of [
+    ['quantity', [{ ...line, quantity: 3 }]],
+    ['price', [{ ...line, unitPrice: 12 }]],
+    ['availability', [{ ...line, isAvailable: false }]],
+    ['set of lines', [line, { ...line, itemId: 11 }]],
+  ] as const) {
+    it(`writes nothing when the ${change} changed after the cart was checked`, async () => {
+      getCartWithItemsByCustomerId.mock.mockImplementation(async () => ({ items: current }));
+
+      await assert.rejects(
+        () => service.placeOrder(4, input),
+        assertAppError(409, ORDER_ERRORS.CART_CHANGED),
+      );
+      assert.equal(clearCartLines.mock.calls.length, 0);
+      assert.equal(insertOrder.mock.calls.length, 0);
+    });
+  }
 });
