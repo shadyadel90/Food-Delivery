@@ -1,6 +1,8 @@
 export const ORDER_ERRORS = {
   EMPTY_CART: 'Cart is empty',
   CART_CHANGED: 'Cart changed or was already ordered. Review it and try again',
+  PRICE_CHANGED:
+    'The price of one or more items changed. Your cart now shows the current prices. Review it and order again',
   MIXED_RESTAURANT: 'Items must belong to the same restaurant',
   ITEMS_UNAVAILABLE: 'One or more items are unavailable',
   INVALID_ORDER_ID: 'Order id must be a positive integer',

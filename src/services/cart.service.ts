@@ -76,6 +76,11 @@ export class CartService {
     return cartRepository.getCartWithItemsByCustomerId(customerId, manager);
   }
 
+  /** True when at least one line had an old price. The line then holds the current one. */
+  async refreshChangedPrices(cartId: number, manager: EntityManager): Promise<boolean> {
+    return (await cartRepository.refreshChangedPrices(cartId, manager)) > 0;
+  }
+
   async clearCartLines(cartId: number, manager: EntityManager): Promise<number> {
     return cartRepository.clearCart(cartId, manager);
   }

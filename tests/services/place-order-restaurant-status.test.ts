@@ -44,6 +44,7 @@ mock.module('../../src/services/cart.service.ts', {
         ],
       }),
       clearCartLines,
+      refreshChangedPrices: async () => false,
     },
   },
 });

@@ -60,3 +60,20 @@ describe('CartRepository.getCartWithItemsByCustomerId', () => {
     assert.equal(await isAvailable(), false);
   });
 });
+
+describe('CartRepository.refreshChangedPrices', () => {
+  it('compares and updates price and total in one UPDATE and returns the number of lines', async () => {
+    const query = mock.fn(async (_sql: string, _parameters: unknown[]) => [[], 2]);
+
+    const changed = await repository.refreshChangedPrices(1, { query } as never);
+
+    assert.equal(changed, 2);
+    assert.equal(query.mock.calls.length, 1);
+    const [sql, parameters] = query.mock.calls[0].arguments;
+    assert.match(sql, /^UPDATE "cart_item"/);
+    assert.match(sql, /"price" = "item"."price"/);
+    assert.match(sql, /"total_price" = "item"."price" \* "line"."quantity"/);
+    assert.match(sql, /"line"."price" <> "item"."price"/);
+    assert.deepEqual(parameters, [1]);
+  });
+});

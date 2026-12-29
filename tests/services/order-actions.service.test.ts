@@ -16,6 +16,7 @@ const runInTransaction = mockFn(async (work: (manager: unknown) => Promise<unkno
 const cancelPendingPayments = mockFn();
 const insertPayment = mockFn();
 const clearCartLines = mockFn();
+const refreshChangedPrices = mockFn(async () => false);
 const handle = mockFn();
 
 mock.module('../../src/repositories/order.repository.ts', {
@@ -37,6 +38,7 @@ mock.module('../../src/services/cart.service.ts', {
   namedExports: {
     cartService: {
       clearCartLines,
+      refreshChangedPrices,
     },
   },
 });
@@ -195,6 +197,7 @@ describe('OrderService placeOrder', () => {
   const input = { addressId: 3, paymentMethodId: 1 };
 
   beforeEach(() => {
+    refreshChangedPrices.mock.mockImplementation(async () => false);
     clearCartLines.mock.resetCalls();
     insertOrder.mock.resetCalls();
     insertPayment.mock.resetCalls();
@@ -219,6 +222,26 @@ describe('OrderService placeOrder', () => {
     assert.equal(result.order.orderId, 5);
     assert.equal(insertOrder.mock.calls.length, 1);
     assert.equal(insertPayment.mock.calls.length, 1);
+  });
+
+  it('answers 409, charges nothing and keeps the cart when a price changed', async () => {
+    let committed = false;
+    refreshChangedPrices.mock.mockImplementation(async () => true);
+    clearCartLines.mock.mockImplementation(async () => 2);
+    runInTransaction.mock.mockImplementation(async (work: (manager: unknown) => Promise<unknown>) => {
+      const result = await work({});
+      committed = true;
+      return result;
+    });
+
+    await assert.rejects(
+      () => service.placeOrder(4, input),
+      assertAppError(409, ORDER_ERRORS.PRICE_CHANGED),
+    );
+    assert.equal(committed, true, 'the new prices must be committed, not rolled back');
+    assert.equal(clearCartLines.mock.calls.length, 0);
+    assert.equal(insertOrder.mock.calls.length, 0);
+    assert.equal(insertPayment.mock.calls.length, 0);
   });
 
   it('writes no second order when the cart was already ordered', async () => {

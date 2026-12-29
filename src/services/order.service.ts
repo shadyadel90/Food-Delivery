@@ -260,7 +260,20 @@ export class OrderService {
   }
 
   private async persistPlacedOrder(input: PlaceOrderPersistInput): Promise<Order> {
-    return orderRepository.runInTransaction((manager) => this.writePlacedOrder(manager, input));
+    const order = await orderRepository.runInTransaction(async (manager) => {
+      if (await cartService.refreshChangedPrices(input.cart.cartId, manager)) {
+        // Returning instead of throwing commits the new prices, so the cart shows them.
+        return null;
+      }
+
+      return this.writePlacedOrder(manager, input);
+    });
+
+    if (!order) {
+      throw AppError.conflict(ORDER_ERRORS.PRICE_CHANGED);
+    }
+
+    return order;
   }
 
   private async writePlacedOrder(

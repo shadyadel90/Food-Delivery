@@ -119,6 +119,27 @@ export class CartRepository {
     return { cart, items };
   }
 
+  /**
+   * Moves every line whose dish has a new price to that price, and returns how many moved.
+   * One UPDATE, so the comparison and the write see the same menu price.
+   */
+  async refreshChangedPrices(cartId: number, manager: EntityManager): Promise<number> {
+    const [, changed] = (await manager.query(
+      `UPDATE "cart_item" "line"
+       SET "price" = "item"."price",
+           "total_price" = "item"."price" * "line"."quantity",
+           "updated_at" = CURRENT_TIMESTAMP
+       FROM "menu_item" "item"
+       WHERE "item"."item_id" = "line"."item_id"
+         AND "item"."deleted_at" IS NULL
+         AND "line"."cart_id" = $1
+         AND "line"."price" <> "item"."price"`,
+      [cartId],
+    )) as [unknown[], number];
+
+    return changed;
+  }
+
   /** Returns how many lines this call deleted, so a checkout can tell it lost a race. */
   async clearCart(cartId: number, manager?: EntityManager): Promise<number> {
     const cartItems = manager ? manager.getRepository(CartItem) : this.cartItems;
