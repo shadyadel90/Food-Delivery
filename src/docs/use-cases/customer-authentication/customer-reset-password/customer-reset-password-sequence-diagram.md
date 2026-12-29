@@ -20,7 +20,7 @@ sequenceDiagram
     else Active verified customer
         Auth->>OTP: verifyOtp(userId, otp)
 
-        alt Missing or expired code
+        alt Missing, expired, or just used code
             OTP-->>Auth: 400 Request a new code
             Auth-->>API: 400 Bad Request
         else Too many attempts

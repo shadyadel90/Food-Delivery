@@ -79,7 +79,7 @@ registry.registerPath({
   tags: ['Auth'],
   summary: 'Verify customer phone',
   description:
-    'Verifies the latest unused OTP for the customer, marks the phone as verified, and returns access and refresh tokens.',
+    'Verifies the latest unused OTP for the customer, marks the phone as verified, and returns access and refresh tokens. A code works once and allows five guesses.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -92,7 +92,7 @@ registry.registerPath({
       description: 'Phone verified and session created',
       content: { 'application/json': { schema: successResponse(AuthSessionResponseDto) } },
     },
-    400: { description: 'Invalid input, missing/expired OTP, or incorrect code', ...errorContent },
+    400: { description: 'Invalid input, missing/expired/used OTP, or incorrect code', ...errorContent },
     404: { description: 'Customer not found', ...errorContent },
     409: { description: 'Phone already verified', ...errorContent },
     429: { description: 'Too many incorrect OTP attempts or too many requests', ...errorContent },
@@ -207,7 +207,7 @@ registry.registerPath({
   tags: ['Auth'],
   summary: 'Log in with a login code',
   description:
-    'Checks the latest unused login code for the phone and returns access and refresh tokens. The same incorrect-code error is returned when the phone is unknown, unverified, or deactivated.',
+    'Checks the latest unused login code for the phone and returns access and refresh tokens. A code works once and allows five guesses. The same incorrect-code error is returned when the phone is unknown, unverified, or deactivated.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -220,7 +220,7 @@ registry.registerPath({
       description: 'Session created',
       content: { 'application/json': { schema: successResponse(AuthSessionResponseDto) } },
     },
-    400: { description: 'Invalid input, missing/expired code, or incorrect code', ...errorContent },
+    400: { description: 'Invalid input, missing/expired/used code, or incorrect code', ...errorContent },
     429: { description: 'Too many incorrect code attempts or too many requests', ...errorContent },
   },
 });
@@ -366,7 +366,7 @@ registry.registerPath({
   tags: ['Auth'],
   summary: 'Reset customer password',
   description:
-    'Checks the latest unused code, replaces the password, and revokes every refresh token. Does not issue a session.',
+    'Checks the latest unused code, replaces the password, and revokes every refresh token. Does not issue a session. A code works once and allows five guesses.',
   security: PUBLIC_ROUTE_SECURITY,
   request: {
     body: {
@@ -379,7 +379,7 @@ registry.registerPath({
       description: 'Password updated and existing sessions revoked',
       content: { 'application/json': { schema: successResponse(PasswordResetResponseDto) } },
     },
-    400: { description: 'Invalid input, missing/expired code, or incorrect code', ...errorContent },
+    400: { description: 'Invalid input, missing/expired/used code, or incorrect code', ...errorContent },
     429: { description: 'Too many incorrect code attempts or too many requests', ...errorContent },
   },
 });

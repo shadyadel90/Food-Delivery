@@ -434,7 +434,7 @@ sequenceDiagram
 
 ### Verify phone
 
-`POST /customers/verify-phone` — check the latest unused OTP, set `user.phone_verified = true`, and return an access + refresh session. Already verified is **409**. Too many attempts is **429**.
+`POST /customers/verify-phone` — check the latest unused OTP, set `user.phone_verified = true`, and return an access + refresh session. Already verified is **409**. A code allows five guesses; after that it is **429**. If several requests send the same code at once, one passes and the others are refused.
 
 #### Flowchart
 
@@ -455,16 +455,18 @@ flowchart TD
     LoadOTP --> CheckOTPExists{OTP exists and not expired?}
     CheckOTPExists -- No --> Res400Expired[Return 400 Bad Request: Request a new code]
 
-    CheckOTPExists -- Yes --> CheckAttempts{Attempts remaining?}
-    CheckAttempts -- No --> InvalidateOTP[(Mark OTP used)]
-    InvalidateOTP --> Res429[Return 429 Too Many Requests]
+    CheckOTPExists -- Yes --> ClaimAttempt[(Count one attempt if fewer than 5, in one update)]
+    ClaimAttempt --> Claimed{Attempt counted?}
+    Claimed -- No, 5 guesses made --> Res429[Return 429 Too Many Requests]
+    Claimed -- No, used or expired meanwhile --> Res400Expired
 
-    CheckAttempts -- Yes --> CheckCodeMatch{Code matches?}
-    CheckCodeMatch -- No --> IncreaseAttempts[(Increase failed attempts)]
-    IncreaseAttempts --> Res400Wrong[Return 400 Bad Request: Incorrect verification code]
+    Claimed -- Yes --> CheckCodeMatch{Code matches?}
+    CheckCodeMatch -- No --> Res400Wrong[Return 400 Bad Request: Incorrect verification code]
 
-    CheckCodeMatch -- Yes --> MarkUsed[(Mark OTP used)]
-    MarkUsed --> MarkVerified[(Set user.phoneVerified true)]
+    CheckCodeMatch -- Yes --> MarkUsed[(Mark OTP used if still unused, in one update)]
+    MarkUsed --> FirstToUse{Marked by this request?}
+    FirstToUse -- No --> Res400Expired
+    FirstToUse -- Yes --> MarkVerified[(Set user.phoneVerified true)]
     MarkVerified --> CreateCart[(Create customer cart)]
     CreateCart --> IssueSession[(Sign access + refresh tokens)]
     IssueSession --> Res200([Return 200 OK + session])
@@ -497,7 +499,7 @@ sequenceDiagram
     else Unverified customer
         Auth->>OTP: verifyOtp(userId, otp)
 
-        alt Missing or expired code
+        alt Missing, expired, or just used code
             OTP-->>Auth: 400 Request a new code
             Auth-->>API: 400 Bad Request
         else Too many attempts
@@ -708,7 +710,7 @@ flowchart TD
     Eligible -- No --> Res400Code[Return 400 Bad Request: Incorrect verification code]
 
     Eligible -- Yes --> VerifyOtp{Latest unused code valid?}
-    VerifyOtp -- Missing or expired --> Res400New[Return 400 Bad Request: Request a new code]
+    VerifyOtp -- Missing, expired, or just used --> Res400New[Return 400 Bad Request: Request a new code]
     VerifyOtp -- Too many attempts --> Res429[Return 429 Too Many Requests]
     VerifyOtp -- Incorrect --> Res400Code
 
@@ -740,7 +742,7 @@ sequenceDiagram
     else Active verified customer
         Auth->>OTP: verifyOtp(userId, otp)
 
-        alt Missing or expired code
+        alt Missing, expired, or just used code
             OTP-->>Auth: 400 Request a new code
             Auth-->>API: 400 Bad Request
         else Too many attempts

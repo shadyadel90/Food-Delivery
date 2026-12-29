@@ -8,7 +8,7 @@ flowchart TD
     Eligible -- No --> Res400Code[Return 400 Bad Request: Incorrect verification code]
 
     Eligible -- Yes --> VerifyOtp{Latest unused code valid?}
-    VerifyOtp -- Missing or expired --> Res400New[Return 400 Bad Request: Request a new code]
+    VerifyOtp -- Missing, expired, or just used --> Res400New[Return 400 Bad Request: Request a new code]
     VerifyOtp -- Too many attempts --> Res429[Return 429 Too Many Requests]
     VerifyOtp -- Incorrect --> Res400Code
 
