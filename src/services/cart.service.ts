@@ -4,7 +4,7 @@ import { Cart, CartItem, MenuItem } from '../models';
 import { cartRepository } from '../repositories/cart.repository';
 import { isOrderable } from '../shared/menu-item';
 import { toMoney } from '../shared/money';
-import { CartItemResponse, CheckoutCartItem } from '../types/cart';
+import { CART_MAX_QUANTITY, CartItemResponse, CheckoutCartItem } from '../types/cart';
 
 export class CartService {
   async createCartForCustomer(customerId: number): Promise<void> {
@@ -188,10 +188,16 @@ export class CartService {
     );
 
     if (existingCartItem) {
+      const total = existingCartItem.quantity + quantity;
+
+      if (total > CART_MAX_QUANTITY) {
+        throw AppError.badRequest(CART_ERRORS.QUANTITY_TOO_LARGE);
+      }
+
       await cartRepository.updateItemQuantity(
         existingCartItem.cartItemId,
         existingCartItem.price,
-        existingCartItem.quantity + quantity,
+        total,
         manager,
       );
       return;

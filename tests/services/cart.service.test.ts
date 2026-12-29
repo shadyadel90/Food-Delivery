@@ -85,6 +85,21 @@ describe('CartService addItem', () => {
     assert.equal(insertItem.mock.calls.length, 0);
   });
 
+  it('fills a line up to 99 and answers 400 above that', async () => {
+    findItemsByCartId.mock.mockImplementation(async () => [
+      { cartItemId: 1, itemId: 10, restaurantId: 7, quantity: 98, price: '8.50' },
+    ]);
+
+    await service.addItem(4, 10, 1);
+    assert.equal(updateItemQuantity.mock.calls[0].arguments[2], 99);
+
+    await assert.rejects(service.addItem(4, 10, 2), {
+      statusCode: 400,
+      message: CART_ERRORS.QUANTITY_TOO_LARGE,
+    });
+    assert.equal(updateItemQuantity.mock.calls.length, 1);
+  });
+
   it('answers 409 when the cart already holds another restaurant', async () => {
     findItemsByCartId.mock.mockImplementation(async () => [
       { cartItemId: 1, itemId: 3, restaurantId: 2, quantity: 1, price: '5.00', totalPrice: '5.00' },
